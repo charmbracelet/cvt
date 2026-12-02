@@ -1,13 +1,13 @@
-# VT
+# CVT
 
 <p>
     <picture>
     <!-- This will have the art  -->
     </picture>
     <br>
-    <a href="https://github.com/charmbracelet/vt/releases"><img src="https://img.shields.io/github/release/charmbracelet/vt.svg" alt="Latest Release"></a>
-    <a href="https://pkg.go.dev/charm.sh/vt?tab=doc"><img src="https://pkg.go.dev/badge/charm.land/vt?utm_source=godoc" alt="Go Docs"></a>
-    <a href="https://github.com/charmbracelet/vt/actions"><img src="https://github.com/charmbracelet/vt/workflows/ci/badge.svg" alt="Build Status"></a>
+    <a href="https://github.com/charmbracelet/cvt/releases"><img src="https://img.shields.io/github/release/charmbracelet/cvt.svg" alt="Latest Release"></a>
+    <a href="https://pkg.go.dev/charm.sh/cvt?tab=doc"><img src="https://pkg.go.dev/badge/charm.land/cvt?utm_source=godoc" alt="Go Docs"></a>
+    <a href="https://github.com/charmbracelet/cvt/actions"><img src="https://github.com/charmbracelet/cvt/workflows/ci/badge.svg" alt="Build Status"></a>
 </p>
 
 A virtual terminal emulator for Go. Feed it a program's output and it keeps the
@@ -18,13 +18,13 @@ embed a terminal inside your own TUI.
 ## Installation
 
 ```sh
-go get charm.land/vt
+go get charm.land/cvt
 ```
 
 ## Usage
 
 ```go
-term := vt.NewEmulator(80, 24)
+term := cvt.NewEmulator(80, 24)
 defer term.Close()
 
 // Everything the terminal sends back to the program comes out of Read.
@@ -59,7 +59,7 @@ if err != nil {
 }
 defer ptmx.Close()
 
-term := vt.NewEmulator(80, 24)
+term := cvt.NewEmulator(80, 24)
 defer term.Close()
 
 go io.Copy(ptmx, term) // input and replies to the program
@@ -68,7 +68,7 @@ io.Copy(term, ptmx)    // program output, until it exits
 fmt.Println(term.Render())
 ```
 
-Use `vt.NewSafeEmulator` instead if you read the screen while output is still
+Use `cvt.NewSafeEmulator` instead if you read the screen while output is still
 coming in from another goroutine.
 
 ### Sending input
@@ -77,11 +77,11 @@ Input is encoded for the modes the program has turned on, then sent to it
 through `Read`:
 
 ```go
-term.SendKey(vt.KeyPressEvent{Code: vt.KeyUp})              // "\x1b[A"
-term.SendKey(vt.KeyPressEvent{Code: 'c', Mod: vt.ModCtrl})  // "\x03"
+term.SendKey(cvt.KeyPressEvent{Code: cvt.KeyUp})              // "\x1b[A"
+term.SendKey(cvt.KeyPressEvent{Code: 'c', Mod: cvt.ModCtrl})  // "\x03"
 term.SendText("hello")
 term.Paste("one\ntwo") // bracketed if the program enabled bracketed paste
-term.SendMouse(vt.MouseClick{X: 10, Y: 2, Button: vt.MouseLeft})
+term.SendMouse(cvt.MouseClick{X: 10, Y: 2, Button: cvt.MouseLeft})
 ```
 
 Mouse events are only sent when the program has enabled mouse tracking.
@@ -89,14 +89,14 @@ Mouse events are only sent when the program has enabled mouse tracking.
 ### Callbacks
 
 ```go
-term.SetCallbacks(vt.Callbacks{
+term.SetCallbacks(cvt.Callbacks{
 	Title:     func(title string) { fmt.Println("title:", title) },
 	Bell:      func() { fmt.Println("ding") },
 	AltScreen: func(on bool) { fmt.Println("alt screen:", on) },
 })
 ```
 
-See the [docs](https://pkg.go.dev/github.com/charmbracelet/x/vt) for everything
+See the [docs](https://pkg.go.dev/github.com/charmbracelet/x/cvt) for everything
 else: resizing, scrollback, colors, damage tracking, and custom sequence
 handlers.
 

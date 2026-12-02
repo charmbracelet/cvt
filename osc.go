@@ -1,6 +1,6 @@
-// Package vt provides a virtual terminal implementation.
+// Package cvt provides a virtual terminal implementation.
 // SKIP: Fix typecheck errors - function signature mismatches and undefined types
-package vt
+package cvt
 
 import (
 	"bytes"

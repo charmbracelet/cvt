@@ -1,4 +1,4 @@
-package vt
+package cvt
 
 import uv "github.com/charmbracelet/ultraviolet"
 

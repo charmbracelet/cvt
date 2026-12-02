@@ -1,4 +1,4 @@
-package vt
+package cvt
 
 // CharSet represents a character set designator.
 // This can be used to select a character set for G0 or G1 and others.

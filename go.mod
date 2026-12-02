@@ -1,4 +1,4 @@
-module charm.land/vt
+module charm.land/cvt
 
 go 1.26.0
 

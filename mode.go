@@ -1,4 +1,4 @@
-package vt
+package cvt
 
 import "github.com/charmbracelet/x/ansi"
 
