@@ -1845,3 +1845,29 @@ func TestEraseDisplayKeepsBackground(t *testing.T) {
 		}
 	}
 }
+
+// SGR 21 is a double underline, as in ECMA-48 and xterm, wherever it appears
+// in the sequence, while a color index 21 stays a color.
+func TestSgr21DoubleUnderline(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  uv.UnderlineStyle
+	}{
+		{"\x1b[21mx", uv.UnderlineDouble},
+		{"\x1b[1;21;3mx", uv.UnderlineDouble},
+		{"\x1b[21;24mx", uv.UnderlineNone},
+		{"\x1b[38;5;21mx", uv.UnderlineNone},
+		{"\x1b[4;21mx", uv.UnderlineDouble},
+	} {
+		term := newTestTerminal(t, 4, 1)
+		term.WriteString(tc.input)
+		if got := term.CellAt(0, 0).Style.Underline; got != tc.want {
+			t.Errorf("%q: got underline %v, want %v", tc.input, got, tc.want)
+		}
+	}
+	term := newTestTerminal(t, 4, 1)
+	term.WriteString("\x1b[1;21;3mx")
+	if a := term.CellAt(0, 0).Style.Attrs; a&uv.AttrBold == 0 || a&uv.AttrItalic == 0 {
+		t.Errorf("expected bold and italic around SGR 21, got attrs %b", a)
+	}
+}
