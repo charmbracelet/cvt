@@ -1830,3 +1830,18 @@ func termText(term *Emulator) []string {
 	}
 	return lines
 }
+
+// Erasing the whole screen fills it with the current background color, like
+// the other erase sequences do.
+func TestEraseDisplayKeepsBackground(t *testing.T) {
+	term := newTestTerminal(t, 4, 2)
+	term.WriteString("ab\x1b[44m\x1b[2J\x1b[0m")
+	for y := range 2 {
+		for x := range 4 {
+			cell := term.CellAt(x, y)
+			if cell == nil || cell.Style.Bg == nil || cell.Content != " " {
+				t.Fatalf("cell %d,%d: got %+v, want a blank with a background", x, y, cell)
+			}
+		}
+	}
+}
