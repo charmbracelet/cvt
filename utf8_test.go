@@ -104,3 +104,41 @@ func TestLongClusterRunStaysLinear(t *testing.T) {
 		t.Fatalf("writing %d bytes of one cluster did not finish in 10s", len(input))
 	}
 }
+
+// A wide character that doesn't fit in the rest of the line wraps whole to the
+// next line, and one that fills the line leaves a pending wrap.
+func TestWideCharacterWrapsAtTheEdge(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input string
+		want  [2]string
+	}{
+		{"starts in the last column", "abc世x", [2]string{"abc", "世x"}},
+		{"fills the last two columns", "ab世x", [2]string{"ab世", "x"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			term := newTestTerminal(t, 4, 2)
+			term.WriteString(tc.input)
+			for y, want := range tc.want {
+				var got strings.Builder
+				for x := range 4 {
+					if cell := term.CellAt(x, y); cell != nil {
+						got.WriteString(cell.Content)
+					}
+				}
+				if s := strings.TrimRight(got.String(), " "); s != want {
+					t.Errorf("line %d: got %q, want %q", y, s, want)
+				}
+			}
+		})
+	}
+}
+
+// With autowrap off, a wide character that doesn't fit goes in the last cells.
+func TestWideCharacterWithoutAutowrap(t *testing.T) {
+	term := newTestTerminal(t, 4, 1)
+	term.WriteString("\x1b[?7labc世")
+	if cell := term.CellAt(2, 0); cell == nil || cell.Content != "世" {
+		t.Errorf("cell 2: got %v, want %q", cell, "世")
+	}
+}

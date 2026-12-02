@@ -267,10 +267,23 @@ func (e *Emulator) handleGrapheme(content string, width int) {
 		e.lastChar, _ = utf8.DecodeRuneInString(content)
 	}
 
+	// A wide character that doesn't fit in the rest of the line wraps to
+	// the next one, or goes in the last cells when wrapping is off.
+	cols := e.scr.Width()
+	if cell.Width > 1 && x > 0 && x < cols && x+cell.Width > cols {
+		if awm {
+			e.index()
+			_, y = e.scr.CursorPosition()
+			x = 0
+		} else {
+			x = max(0, cols-cell.Width)
+		}
+	}
+
 	e.scr.SetCell(x, y, &cell)
 
 	// Handle phantom state at the end of the line
-	e.atPhantom = awm && x >= e.scr.Width()-1
+	e.atPhantom = awm && x+max(cell.Width, 1) >= cols
 	if !e.atPhantom {
 		x += cell.Width
 	}
