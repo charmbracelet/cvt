@@ -2,8 +2,8 @@
 
 <p>
     <picture>
-    <!-- This will have the art  -->
-    </picture>
+	<img width="800" alt="CVT banner" src="https://github.com/user-attachments/assets/a70bd381-566d-4f4b-99a0-74e3bec68947" />
+	</picture>
     <br>
     <a href="https://github.com/charmbracelet/cvt/releases"><img src="https://img.shields.io/github/release/charmbracelet/cvt.svg" alt="Latest Release"></a>
     <a href="https://pkg.go.dev/charm.sh/cvt?tab=doc"><img src="https://pkg.go.dev/badge/charm.land/cvt?utm_source=godoc" alt="Go Docs"></a>
