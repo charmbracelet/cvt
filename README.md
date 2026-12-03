@@ -100,22 +100,29 @@ See the [docs](https://pkg.go.dev/github.com/charmbracelet/x/cvt) for everything
 else: resizing, scrollback, colors, damage tracking, and custom sequence
 handlers.
 
-## Feedback
+## Whatcha think?
 
-We'd love to hear your thoughts on this project. Feel free to drop us a note!
+We’d love to hear your thoughts on this project. Need help? We gotchu. You can
+find us on:
 
 - [Twitter](https://twitter.com/charmcli)
+- [Slack][slack]
+- [Discord][discord]
 - [The Fediverse](https://mastodon.social/@charmcli)
-- [Discord](https://charm.sh/chat)
+- [Bluesky](https://bsky.app/profile/charm.land)
+
+[slack]: https://charm.land/slack
+[discord]: https://charm.land/discord
 
 ## License
 
-See [LICENSE](./LICENSE).
+[](https://github.com/charmbracelet/crush/raw/main/LICENSE.md)
 
 ---
 
-Part of [Charm](https://charm.sh).
+Part of [Charm](https://charm.land).
 
-<a href="https://charm.sh/"><img alt="The Charm logo" src="https://stuff.charm.sh/charm-badge.jpg" width="400"></a>
+<a href="https://charm.land/"><img alt="The Charm logo" width="400" src="https://stuff.charm.sh/charm-banner-softy.jpg" /></a>
 
-Charm热爱开源 • Charm loves open source • نحنُ نحب المصادر المفتوحة
+<!--prettier-ignore-->
+Charm热爱开源 • Charm loves open source
