@@ -7,9 +7,6 @@ Set FontSize 14
 Set Width 1200
 Set Height 720
 Set Padding 20
-Set Margin 30
-Set MarginFill "#6B50FF"
-Set BorderRadius 10
 Set TypingSpeed 60ms
 
 Hide
