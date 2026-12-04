@@ -116,7 +116,7 @@ find us on:
 
 ## License
 
-[](https://github.com/charmbracelet/crush/raw/main/LICENSE.md)
+[Apache 2.0](https://github.com/charmbracelet/cvt/raw/main/LICENSE.md)
 
 ---
 
