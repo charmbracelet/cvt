@@ -15,7 +15,7 @@ screen up to date the way a real terminal would. Test terminal apps, drive them
 from code, or embed a terminal inside your own TUI.
 
 <p>
-    <img width="600" alt="btop running inside a terminal embedded in a Bubble Tea program" src="./examples/showcase/showcase.gif" />
+    <img width="600" alt="btop running inside a terminal embedded in a Bubble Tea program" src="./examples/showcase.gif" />
 </p>
 
 ```go

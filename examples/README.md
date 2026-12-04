@@ -23,15 +23,5 @@ quit.
   Code
 </a>
 
-### Showcase
-
-The `showcase` example runs `btop` (or any command you pass) in a terminal
-framed by a rounded border, the one in the README GIF. Press `q` to quit btop.
-
-```sh
-go run ./showcase htop
-```
-
-<a href="./showcase/main.go">
-  Code
-</a>
+The README GIF is this example running `btop`. Record it again with
+`vhs showcase.tape`.
