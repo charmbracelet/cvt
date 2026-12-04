@@ -100,6 +100,9 @@ See the [docs](https://pkg.go.dev/github.com/charmbracelet/x/cvt) for everything
 else: resizing, scrollback, colors, damage tracking, and custom sequence
 handlers.
 
+There are also a couple of [examples](./examples), including one that embeds a
+terminal in a [Bubble Tea](https://github.com/charmbracelet/bubbletea) program.
+
 ## Whatcha think?
 
 We’d love to hear your thoughts on this project. Need help? We gotchu. You can
