@@ -6,8 +6,8 @@
 	</picture>
     <br>
     <a href="https://github.com/charmbracelet/cvt/releases"><img src="https://img.shields.io/github/release/charmbracelet/cvt.svg" alt="Latest Release"></a>
-    <a href="https://pkg.go.dev/charm.sh/cvt?tab=doc"><img src="https://pkg.go.dev/badge/charm.land/cvt?utm_source=godoc" alt="Go Docs"></a>
-    <a href="https://github.com/charmbracelet/cvt/actions"><img src="https://github.com/charmbracelet/cvt/workflows/ci/badge.svg" alt="Build Status"></a>
+    <a href="https://pkg.go.dev/charm.land/cvt?tab=doc"><img src="https://pkg.go.dev/badge/charm.land/cvt?utm_source=godoc" alt="Go Docs"></a>
+    <a href="https://github.com/charmbracelet/cvt/actions"><img src="https://github.com/charmbracelet/cvt/workflows/build/badge.svg" alt="Build Status"></a>
 </p>
 
 A virtual terminal emulator for Go. Feed it a program's output and it keeps the
