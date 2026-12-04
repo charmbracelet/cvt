@@ -15,7 +15,7 @@ screen up to date the way a real terminal would. Test terminal apps, drive them
 from code, or embed a terminal inside your own TUI.
 
 <p>
-    <img width="600" alt="btop running inside a terminal embedded in a Bubble Tea program" src="./examples/showcase.gif" />
+    <img width="600" alt="htop and a shell running side by side, each in its own cvt terminal inside a Bubble Tea program" src="./examples/showcase.gif" />
 </p>
 
 ```go
@@ -105,8 +105,8 @@ else: resizing, scrollback, colors, damage tracking, and custom sequence
 handlers.
 
 There are also a few [examples](./examples), including the one in the GIF above,
-which embeds a terminal in a [Bubble Tea](https://github.com/charmbracelet/bubbletea)
-program.
+which runs two terminals side by side in a
+[Bubble Tea](https://github.com/charmbracelet/bubbletea) program.
 
 ## Whatcha think?
 

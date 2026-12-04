@@ -23,5 +23,18 @@ quit.
   Code
 </a>
 
-The README GIF is this example running `btop`. Record it again with
-`vhs showcase.tape`.
+### Panes
+
+The `panes` example runs `htop` and your shell side by side, each in its own
+virtual terminal. Above each pane is its size and whether the program switched
+to the alternate screen. Press `ctrl+o` to move focus between panes.
+
+```sh
+go run ./panes
+```
+
+<a href="./panes/main.go">
+  Code
+</a>
+
+The README GIF is this example. Record it again with `vhs showcase.tape`.
