@@ -2,7 +2,7 @@
 
 <p>
     <picture>
-	<img width="800" alt="CVT banner" src="https://github.com/user-attachments/assets/a70bd381-566d-4f4b-99a0-74e3bec68947" />
+	<img width="800" alt="CVT_promo_14" src="https://github.com/user-attachments/assets/6f59a52f-0e67-461a-8a5b-9f6bf43bb3f3" />
 	</picture>
     <br>
     <a href="https://github.com/charmbracelet/cvt/releases"><img src="https://img.shields.io/github/release/charmbracelet/cvt.svg" alt="Latest Release"></a>
