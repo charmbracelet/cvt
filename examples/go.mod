@@ -7,6 +7,8 @@ replace charm.land/cvt => ../
 require (
 	charm.land/bubbletea/v2 v2.2.0
 	charm.land/cvt v0.0.0-00010101000000-000000000000
+	charm.land/lipgloss/v2 v2.1.1
+	charm.land/tone v0.2.0
 	github.com/charmbracelet/x/xpty v0.1.5-0.20261102080350-f4c583c3c1e4
 )
 

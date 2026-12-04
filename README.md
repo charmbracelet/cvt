@@ -2,7 +2,7 @@
 
 <p>
     <picture>
-	<img width="800" alt="CVT_promo_14" src="https://github.com/user-attachments/assets/6f59a52f-0e67-461a-8a5b-9f6bf43bb3f3" />
+	<img width="450" alt="CVT_promo_14" src="https://github.com/user-attachments/assets/6f59a52f-0e67-461a-8a5b-9f6bf43bb3f3" />
 	</picture>
     <br>
     <a href="https://github.com/charmbracelet/cvt/releases"><img src="https://img.shields.io/github/release/charmbracelet/cvt.svg" alt="Latest Release"></a>
@@ -11,17 +11,12 @@
 </p>
 
 A virtual terminal emulator for Go. Feed it a program's output and it keeps the
-screen up to date the way a real terminal would: cells, styles, cursor, colors,
-modes, and scrollback. Use it to test terminal apps, drive them from code, or
-embed a terminal inside your own TUI.
+screen up to date the way a real terminal would. Test terminal apps, drive them
+from code, or embed a terminal inside your own TUI.
 
-## Installation
-
-```sh
-go get charm.land/cvt
-```
-
-## Usage
+<p>
+    <img width="600" alt="btop running inside a terminal embedded in a Bubble Tea program" src="./examples/showcase/showcase.gif" />
+</p>
 
 ```go
 term := cvt.NewEmulator(80, 24)
@@ -45,7 +40,16 @@ fmt.Println(cell.Content, cell.Style.Fg == ansi.Magenta) // H true
 > is the cursor?") go out through an unbuffered pipe. Always read from the
 > emulator, or `Write` will block the first time the program asks it something.
 
-### Running a program
+Install it with:
+
+```sh
+go get charm.land/cvt
+```
+
+The emulator tracks cells, styles, the cursor, colors, terminal modes, and
+scrollback, so anything a program draws can be inspected or rendered again.
+
+## Running a program
 
 Connect the emulator to a PTY: program output goes into `Write`, and whatever
 comes out of `Read` goes back to the program. This example uses
@@ -71,7 +75,7 @@ fmt.Println(term.Render())
 Use `cvt.NewSafeEmulator` instead if you read the screen while output is still
 coming in from another goroutine.
 
-### Sending input
+## Sending input
 
 Input is encoded for the modes the program has turned on, then sent to it
 through `Read`:
@@ -86,7 +90,7 @@ term.SendMouse(cvt.MouseClick{X: 10, Y: 2, Button: cvt.MouseLeft})
 
 Mouse events are only sent when the program has enabled mouse tracking.
 
-### Callbacks
+## Callbacks
 
 ```go
 term.SetCallbacks(cvt.Callbacks{
@@ -100,8 +104,9 @@ See the [docs](https://pkg.go.dev/github.com/charmbracelet/x/cvt) for everything
 else: resizing, scrollback, colors, damage tracking, and custom sequence
 handlers.
 
-There are also a couple of [examples](./examples), including one that embeds a
-terminal in a [Bubble Tea](https://github.com/charmbracelet/bubbletea) program.
+There are also a few [examples](./examples), including the one in the GIF above,
+which embeds a terminal in a [Bubble Tea](https://github.com/charmbracelet/bubbletea)
+program.
 
 ## Whatcha think?
 
