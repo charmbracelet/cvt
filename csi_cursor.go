@@ -12,7 +12,8 @@ func (e *Emulator) nextTab(n int) {
 	scroll := e.scr.ScrollRegion()
 	for range n {
 		ts := e.tabstops.Next(x)
-		if ts < x {
+		if ts <= x {
+			// No tab stop further right.
 			break
 		}
 		x = ts
@@ -41,7 +42,8 @@ func (e *Emulator) prevTab(n int) {
 
 	for range n {
 		ts := e.tabstops.Prev(x)
-		if ts > x {
+		if ts >= x {
+			// No tab stop further left.
 			break
 		}
 		x = ts
