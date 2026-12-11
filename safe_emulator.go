@@ -242,6 +242,15 @@ func (se *SafeEmulator) SetScrollbackSize(maxLines int) {
 	se.Emulator.SetScrollbackSize(maxLines)
 }
 
+// SetScrollbackSink sets the scrollback sink in a concurrency-safe manner. See
+// [Scrollback.SetSink]. fn runs while the emulator is locked, so it must not
+// call back into the emulator.
+func (se *SafeEmulator) SetScrollbackSink(fn func(uv.Line)) {
+	se.mu.Lock()
+	defer se.mu.Unlock()
+	se.Emulator.Scrollback().SetSink(fn)
+}
+
 // ClearScrollback clears the scrollback buffer in a concurrency-safe manner.
 func (se *SafeEmulator) ClearScrollback() {
 	se.mu.Lock()

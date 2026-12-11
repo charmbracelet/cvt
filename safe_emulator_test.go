@@ -52,6 +52,27 @@ func TestSafeEmulatorCellAtReturnsCopy(t *testing.T) {
 	}
 }
 
+func TestSafeEmulatorSetScrollbackSinkWhileWriting(t *testing.T) {
+	se := NewSafeEmulator(10, 2)
+	defer se.Close() //nolint:errcheck
+
+	done := make(chan struct{})
+	go func() {
+		for range 100 {
+			_, _ = se.Write([]byte("line\r\n"))
+		}
+		close(done)
+	}()
+
+	var n int
+	se.SetScrollbackSink(func(uv.Line) { n++ })
+	<-done
+	se.SetScrollbackSink(nil)
+	if n == 0 && se.ScrollbackLen() == 0 {
+		t.Fatal("scrolled-off lines went nowhere")
+	}
+}
+
 func TestSafeEmulatorCloseWhileReading(t *testing.T) {
 	se := NewSafeEmulator(10, 2)
 	done := make(chan struct{})

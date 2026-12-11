@@ -86,6 +86,10 @@ func (s *Scrollback) pushRow(line uv.Line, used int) {
 // for a caller that stores scrolled-off lines its own way. fn gets the line
 // without its trailing blank cells, and may only read it during the call: the
 // cells are the screen's. A nil fn keeps lines in the buffer again.
+//
+// fn runs while the emulator is writing, so it must not call back into the
+// emulator. With a [SafeEmulator], set it through
+// [SafeEmulator.SetScrollbackSink] instead.
 func (s *Scrollback) SetSink(fn func(uv.Line)) {
 	if s != nil {
 		s.sink = fn
