@@ -1,7 +1,9 @@
 package cvt
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
 )
@@ -1869,5 +1871,36 @@ func TestSgr21DoubleUnderline(t *testing.T) {
 	term.WriteString("\x1b[1;21;3mx")
 	if a := term.CellAt(0, 0).Style.Attrs; a&uv.AttrBold == 0 || a&uv.AttrItalic == 0 {
 		t.Errorf("expected bold and italic around SGR 21, got attrs %b", a)
+	}
+}
+
+// A huge CHT or CBT count stops once no tab stop is left to move to, where
+// it used to loop through the whole count doing nothing. The count is the
+// largest the parser accepts.
+func TestTabHugeCount(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input string
+		pos   uv.Position
+	}{
+		{"CHT", strings.Repeat("\x1b[2147483646I", 100), uv.Pos(9, 0)},
+		{"CBT", "\x1b[1;6H" + strings.Repeat("\x1b[2147483646Z", 100), uv.Pos(0, 0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			term := newTestTerminal(t, 10, 1)
+			done := make(chan struct{})
+			go func() {
+				term.WriteString(tc.input)
+				close(done)
+			}()
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				t.Fatal("still moving the cursor after 1s")
+			}
+			if pos := term.CursorPosition(); pos != tc.pos {
+				t.Errorf("cursor position: want %v, got %v", tc.pos, pos)
+			}
+		})
 	}
 }
