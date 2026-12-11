@@ -1929,6 +1929,16 @@ func TestAltScreenSizedWhenUsed(t *testing.T) {
 	}
 }
 
+func TestAltScreenKeepsMarginsWhenReentered(t *testing.T) {
+	e := NewEmulator(20, 10)
+	e.WriteString("\x1b[?1049h\x1b[3;8r\x1b[?1049l\x1b[?1049h")
+
+	want := uv.Rect(0, 2, 20, 6)
+	if got := e.scr.ScrollRegion(); got != want {
+		t.Fatalf("alt screen margins %v, want %v", got, want)
+	}
+}
+
 // BenchmarkNewEmulator is what an emulator takes before anything is written.
 func BenchmarkNewEmulator(b *testing.B) {
 	b.ReportAllocs()

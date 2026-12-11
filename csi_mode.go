@@ -41,7 +41,9 @@ func (e *Emulator) setAltScreenMode(on bool) {
 		return
 	}
 	if on {
-		e.scrs[1].Resize(e.scrs[0].Width(), e.scrs[0].Height())
+		if w, h := e.scrs[0].Width(), e.scrs[0].Height(); e.scrs[1].Width() != w || e.scrs[1].Height() != h {
+			e.scrs[1].Resize(w, h)
+		}
 		e.scr = &e.scrs[1]
 		e.scrs[1].cur = e.scrs[0].cur
 		e.scr.Clear()
