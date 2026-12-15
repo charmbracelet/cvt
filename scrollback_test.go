@@ -122,6 +122,10 @@ func TestScrollback(t *testing.T) {
 			t.Errorf("expected scrollback len %d after alt screen writes, got %d",
 				mainScrollbackLen, e.ScrollbackLen())
 		}
+
+		if sb := e.scrs[1].Scrollback(); sb != nil {
+			t.Errorf("expected alt screen to have no scrollback, got %d lines", sb.Len())
+		}
 	})
 
 	t.Run("ED 2 saves to scrollback", func(t *testing.T) {
