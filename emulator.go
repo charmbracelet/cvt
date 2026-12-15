@@ -59,11 +59,16 @@ type Emulator struct {
 
 	// The terminal's icon name and title.
 	iconName, title string
+	// titleStack holds the icon names and titles pushed by XTWINOPS.
+	titleStack []titleEntry
 	// The current reported working directory. This is not validated.
 	cwd string
 
 	// tabstop is the list of tab stops.
 	tabstops *uv.TabStops
+
+	// The size in pixels of a cell, as reported to the program.
+	cellWidth, cellHeight int
 
 	// I/O pipes.
 	pr *io.PipeReader
@@ -114,6 +119,7 @@ func NewEmulator(w, h int) *Emulator {
 	t.pr, t.pw = io.Pipe()
 	t.resetModes()
 	t.tabstops = uv.DefaultTabStops(w)
+	t.cellWidth, t.cellHeight = 10, 20
 	t.registerDefaultHandlers()
 
 	// Default colors
@@ -127,6 +133,18 @@ func NewEmulator(w, h int) *Emulator {
 // SetLogger sets the terminal's logger.
 func (e *Emulator) SetLogger(l Logger) {
 	e.logger = l
+}
+
+// SetCellSize sets the size of a cell in pixels, which the emulator reports to
+// the program. It defaults to 10x20.
+func (e *Emulator) SetCellSize(width, height int) {
+	e.cellWidth, e.cellHeight = width, height
+}
+
+// inBandResize returns the in-band resize report for the current size.
+func (e *Emulator) inBandResize() string {
+	w, h := e.Width(), e.Height()
+	return ansi.InBandResize(h, w, h*e.cellHeight, w*e.cellWidth)
 }
 
 // SetCallbacks sets the terminal's callbacks.
@@ -273,7 +291,7 @@ func (e *Emulator) Resize(width int, height int) {
 	e.setCursor(x, y)
 
 	if e.isModeSet(ansi.ModeInBandResize) {
-		_, _ = io.WriteString(e.pw, ansi.InBandResize(e.Height(), e.Width(), 0, 0))
+		_, _ = io.WriteString(e.pw, e.inBandResize())
 	}
 }
 

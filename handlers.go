@@ -859,6 +859,47 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		return true
 	})
 
+	e.RegisterCsiHandler('t', func(params ansi.Params) bool {
+		// Window manipulation [ansi.XTWINOPS]. Like xterm by default, reports
+		// of the icon name and title (20 and 21) are not supported, since they
+		// would let a program inject text into the input, and the window
+		// can't be manipulated.
+		op, _, _ := params.Param(0, 0)
+		rows, cols := e.Height(), e.Width()
+		switch op {
+		case 11: // Report window state: not iconified.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(1))
+		case 13: // Report window position.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(3, 0, 0))
+		case 14: // Report the text area size in pixels.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(4, rows*e.cellHeight, cols*e.cellWidth))
+		case 15: // Report the screen size in pixels.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(5, rows*e.cellHeight, cols*e.cellWidth))
+		case 16: // Report the cell size in pixels.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(6, e.cellHeight, e.cellWidth))
+		case 18: // Report the text area size in cells.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(8, rows, cols))
+		case 19: // Report the screen size in cells.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(9, rows, cols))
+		case 22, 23: // Push and pop the icon name and title.
+			which, _, _ := params.Param(1, 0)
+			if which > titleWindow {
+				return false
+			}
+			if which == 0 {
+				which = titleIcon | titleWindow
+			}
+			if op == 22 {
+				e.pushTitle(which)
+			} else {
+				e.popTitle(which)
+			}
+		default:
+			return false
+		}
+		return true
+	})
+
 	e.RegisterCsiHandler('r', func(params ansi.Params) bool {
 		// Set Top and Bottom Margins [ansi.DECSTBM]
 		top, _, _ := params.Param(0, 1)
