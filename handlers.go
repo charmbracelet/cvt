@@ -212,8 +212,22 @@ func (h *handlers) handleEsc(cmd int) bool {
 func (e *Emulator) registerDefaultHandlers() {
 	e.registerDefaultCcHandlers()
 	e.registerDefaultCsiHandlers()
+	e.registerDefaultDcsHandlers()
 	e.registerDefaultEscHandlers()
 	e.registerDefaultOscHandlers()
+}
+
+// registerDefaultDcsHandlers registers the default device control string
+// handlers.
+func (e *Emulator) registerDefaultDcsHandlers() {
+	e.RegisterDcsHandler(ansi.Command(0, '$', 'q'), func(params ansi.Params, data []byte) bool {
+		// Request Status String [ansi.DECRQSS]
+		if len(params) > 0 {
+			return false
+		}
+		e.handleRequestStatusString(data)
+		return true
+	})
 }
 
 // registerDefaultCcHandlers registers the default control character handlers.
