@@ -177,7 +177,8 @@ func TestFastPathsMatchReference(t *testing.T) {
 				}
 				if e.autoWrap != e.isModeSet(ansi.ModeAutoWrap) ||
 					e.lineFeedNewLine != e.isModeSet(ansi.ModeLineFeedNewLine) ||
-					e.originMode != e.isModeSet(ansi.ModeOrigin) {
+					e.originMode != e.isModeSet(ansi.ModeOrigin) ||
+					e.insertMode != e.isModeSet(ansi.ModeInsertReplace) {
 					t.Fatalf("seed %d: cached modes out of step after writing %q", seed, chunk)
 				}
 			}
