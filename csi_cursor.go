@@ -102,7 +102,9 @@ func (e *Emulator) repeatPreviousCharacter(n int) {
 	if e.lastChar == 0 {
 		return
 	}
-	for range n {
+	// xterm caps parameters at 65535, which keeps a huge count from stalling
+	// the terminal.
+	for range min(n, 65535) {
 		e.handlePrint(e.lastChar)
 	}
 }

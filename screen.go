@@ -114,6 +114,12 @@ func (s *Screen) Resize(width int, height int) {
 	s.used = make([]int, s.buf.Height())
 	s.markAllUsed()
 	s.scroll = s.buf.Bounds()
+	// The cursor of a screen that isn't the one in use, and a saved one, don't
+	// go through the emulator's resize.
+	for _, c := range []*Cursor{&s.cur, &s.saved} {
+		c.X = max(0, min(c.X, width-1))
+		c.Y = max(0, min(c.Y, height-1))
+	}
 }
 
 // Width returns the width of the screen.
@@ -164,6 +170,8 @@ func (s *Screen) Fill(c *uv.Cell) {
 
 // FillArea fills the given area with the given cell.
 func (s *Screen) FillArea(c *uv.Cell, area uv.Rectangle) {
+	// The buffer loops over the whole area, however far it reaches off screen.
+	area = area.Intersect(s.buf.Bounds())
 	if !s.reference && area.Min.X <= 0 && area.Max.X >= s.buf.Width() && (c == nil || c.Width <= 1) {
 		s.fillLines(c, area)
 	} else {
@@ -235,6 +243,8 @@ func (s *Screen) setCursor(x, y int, margins bool) {
 		y = ordered.Clamp(s.scroll.Min.Y+y, s.scroll.Min.Y, s.scroll.Max.Y-1)
 		x = ordered.Clamp(s.scroll.Min.X+x, s.scroll.Min.X, s.scroll.Max.X-1)
 	}
+	// A screen without cells has no position to clamp to.
+	x, y = max(x, 0), max(y, 0)
 	s.cur.X, s.cur.Y = x, y
 
 	if s.cb.CursorPosition != nil && (old.X != x || old.Y != y) {
@@ -268,6 +278,7 @@ func (s *Screen) moveCursor(dx, dy int) {
 		x = ordered.Clamp(pt.X, 0, s.buf.Width()-1)
 	}
 
+	x, y = max(x, 0), max(y, 0)
 	s.cur.X, s.cur.Y = x, y
 
 	if s.cb.CursorPosition != nil && (old.X != x || old.Y != y) {
