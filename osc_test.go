@@ -156,3 +156,121 @@ func TestHandleHyperlinkPayloads(t *testing.T) {
 		})
 	}
 }
+
+func TestClipboardWrite(t *testing.T) {
+	t.Parallel()
+
+	type write struct {
+		selection byte
+		data      string
+	}
+	tests := []struct {
+		name  string
+		input string
+		want  []write
+	}{
+		{"empty targets default to c", "\x1b]52;;Zm9v\x07", []write{{'c', "foo"}}},
+		{"clipboard", "\x1b]52;c;Zm9v\x07", []write{{'c', "foo"}}},
+		{"primary", "\x1b]52;p;Zm9v\x07", []write{{'p', "foo"}}},
+		{"cut buffer", "\x1b]52;3;Zm9v\x07", []write{{'3', "foo"}}},
+		{"first of multiple targets", "\x1b]52;ps;Zm9v\x07", []write{{'p', "foo"}}},
+		{"skips invalid targets", "\x1b]52;xq;Zm9v\x07", []write{{'q', "foo"}}},
+		{"only invalid targets default to c", "\x1b]52;xy;Zm9v\x07", []write{{'c', "foo"}}},
+		{"ST terminator", "\x1b]52;c;Zm9v\x1b\\", []write{{'c', "foo"}}},
+		{"binary data", "\x1b]52;c;AP8=\x07", []write{{'c', "\x00\xff"}}},
+		{"clear", "\x1b]52;c;\x07", []write{{'c', ""}}},
+		{"clear with empty targets", "\x1b]52;;\x07", []write{{'c', ""}}},
+		{"invalid base64", "\x1b]52;c;Zm9v!\x07", nil},
+		{"missing padding", "\x1b]52;c;Zm8\x07", nil},
+		{"missing data field", "\x1b]52;c\x07", nil},
+		{"extra field", "\x1b]52;c;Zm9v;Zm9v\x07", nil},
+		{"set after invalid", "\x1b]52;c;!\x07\x1b]52;p;YmFy\x07", []write{{'p', "bar"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := newTestTerminal(t, 10, 2)
+			var got []write
+			e.SetCallbacks(Callbacks{WriteClipboard: func(selection byte, data []byte) {
+				got = append(got, write{selection, string(data)})
+			}})
+			_, _ = e.Write([]byte(tt.input))
+			if len(got) != len(tt.want) {
+				t.Fatalf("got %v, want %v", got, tt.want)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Errorf("write %d = %v, want %v", i, got[i], tt.want[i])
+				}
+			}
+		})
+	}
+
+	t.Run("no callback", func(t *testing.T) {
+		t.Parallel()
+		e := newTestTerminal(t, 10, 2)
+		_, _ = e.Write([]byte("\x1b]52;c;Zm9v\x07"))
+	})
+}
+
+func TestClipboardQuery(t *testing.T) {
+	t.Parallel()
+
+	const da1 = "\x1b[?62;1;22c"
+	tests := []struct {
+		name string
+		cb   func(selection byte) ([]byte, bool)
+		in   string
+		want string
+	}{
+		{"clipboard", func(byte) ([]byte, bool) { return []byte("foo"), true }, "\x1b]52;c;?\x07", "\x1b]52;c;Zm9v\x07"},
+		{"empty targets default to c", func(byte) ([]byte, bool) { return []byte("foo"), true }, "\x1b]52;;?\x07", "\x1b]52;c;Zm9v\x07"},
+		{"first of multiple targets", func(s byte) ([]byte, bool) { return []byte{s}, true }, "\x1b]52;sp;?\x07", "\x1b]52;s;cw==\x07"},
+		{"ST terminator", func(byte) ([]byte, bool) { return []byte("foo"), true }, "\x1b]52;p;?\x1b\\", "\x1b]52;p;Zm9v\x07"},
+		{"empty selection", func(byte) ([]byte, bool) { return nil, true }, "\x1b]52;c;?\x07", "\x1b]52;c;\x07"},
+		{"unavailable selection", func(byte) ([]byte, bool) { return nil, false }, "\x1b]52;c;?\x07", ""},
+		{"no read callback", nil, "\x1b]52;c;?\x07", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := newTestTerminal(t, 10, 2)
+			e.SetCallbacks(Callbacks{ReadClipboard: tt.cb})
+
+			// The DA1 reply marks the end of the output, so a missing reply
+			// does not block the test.
+			want := tt.want + da1
+			done := make(chan string, 1)
+			go func() { done <- readInputs(t, e, len(want)) }()
+			_, _ = e.Write([]byte(tt.in + "\x1b[c"))
+			if got := <-done; got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestPrimaryDeviceAttributesClipboard(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		cb   Callbacks
+		want string
+	}{
+		{"no clipboard", Callbacks{}, "\x1b[?62;1;22c"},
+		{"clipboard", Callbacks{WriteClipboard: func(byte, []byte) {}}, "\x1b[?62;1;22;52c"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := newTestTerminal(t, 10, 2)
+			e.SetCallbacks(tt.cb)
+			done := make(chan string, 1)
+			go func() { done <- readInputs(t, e, len(tt.want)) }()
+			_, _ = e.Write([]byte("\x1b[c"))
+			if got := <-done; got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
