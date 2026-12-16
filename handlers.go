@@ -451,6 +451,12 @@ func (e *Emulator) registerDefaultEscHandlers() {
 		e.gr = 1
 		return true
 	})
+
+	e.RegisterEscHandler('\\', func() bool {
+		// String Terminator [ansi.ST], which ends an OSC, DCS or APC and
+		// does nothing on its own.
+		return true
+	})
 }
 
 // countParam returns the first parameter as a count. Like in xterm, a count of
