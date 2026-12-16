@@ -3228,6 +3228,217 @@ var cases = []struct {
 		want:  []string{"    ab"},
 		pos:   uv.Pos(5, 0),
 	},
+
+	// Save and Restore Cursor [ansi.DECSC] [ansi.DECRC] [ansi.SCOSC]
+	// [ansi.SCORC]
+	{
+		name: "DECRC Restores Position And G0 Designation",
+		w:    10, h: 3,
+		input: []string{
+			"ab\x1b(0\x1b7", // save with G0 as special drawing
+			"\x1b(B",        // G0 back to USASCII
+			"\x1b[3;5H",
+			"\x1b8",
+			"q",
+		},
+		want: []string{"ab─       ", "          ", "          "},
+		pos:  uv.Pos(3, 0),
+	},
+	{
+		name: "DECRC Restores G2 And Locking Shift 2",
+		w:    10, h: 2,
+		input: []string{
+			"\x1b*0\x1bn\x1b7", // G2 is special drawing and is in GL
+			"\x1bo",            // GL is G3, which is USASCII
+			"\x1b[2;1H",
+			"\x1b8",
+			"q",
+		},
+		want: []string{"─         ", "          "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "DECRC Restores GL",
+		w:    10, h: 2,
+		input: []string{
+			"\x1b+0\x1bo\x1b7", // G3 is special drawing and is in GL
+			"\x1bn",            // GL is G2, which is USASCII
+			"\x1b[2;1H",
+			"\x1b8",
+			"q",
+		},
+		want: []string{"─         ", "          "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "DECRC Restores Origin Mode",
+		w:    10, h: 5,
+		input: []string{
+			"\x1b[2;4r\x1b[?6h\x1b[2;3H\x1b7", // origin mode on, in the region
+			"\x1b[?6l\x1b[1;1H",
+			"\x1b8X",
+			"\x1b[1;1HY", // relative to the region again
+		},
+		want: []string{"          ", "Y         ", "  X       ", "          ", "          "},
+		pos:  uv.Pos(1, 1),
+	},
+	{
+		name: "DECRC Restores Origin Mode Reset",
+		w:    10, h: 5,
+		input: []string{
+			"\x1b7",
+			"\x1b[2;4r\x1b[?6h",
+			"\x1b8",
+			"\x1b[1;1HX", // relative to the screen
+		},
+		want: []string{"X         ", "          ", "          ", "          ", "          "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "DECRC Restores Pending Wrap",
+		w:    5, h: 2,
+		input: []string{
+			"abcde\x1b7",
+			"\x1b[2;1H",
+			"\x1b8",
+			"f",
+		},
+		want: []string{"abcde", "f    "},
+		pos:  uv.Pos(1, 1),
+	},
+	{
+		name: "DECRC Restores No Pending Wrap",
+		w:    5, h: 2,
+		input: []string{
+			"abcd\x1b7",
+			"e",
+			"\x1b8",
+			"f",
+		},
+		want: []string{"abcdf", "     "},
+		pos:  uv.Pos(4, 0),
+	},
+	{
+		name: "DECRC Without Save Goes Home And Resets",
+		w:    5, h: 3,
+		input: []string{
+			"abc\x1b(0\x1b[2;2H",
+			"\x1b8",
+			"q",
+		},
+		want: []string{"qbc  ", "     ", "     "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "DECRC Without Save Resets Origin Mode",
+		w:    5, h: 3,
+		input: []string{
+			"\x1b[2;3r\x1b[?6h",
+			"\x1b8",
+			"\x1b[3;1HX", // relative to the screen
+		},
+		want: []string{"     ", "     ", "X    "},
+		pos:  uv.Pos(1, 2),
+	},
+	{
+		name: "SCORC Restores SCOSC",
+		w:    10, h: 2,
+		input: []string{
+			"ab\x1b[s",
+			"\x1b[2;4Hxy",
+			"\x1b[uZ",
+		},
+		want: []string{"abZ       ", "   xy     "},
+		pos:  uv.Pos(3, 0),
+	},
+	{
+		name: "SCORC Restores DECSC",
+		w:    10, h: 2,
+		input: []string{
+			"ab\x1b7",
+			"\x1b[2;4H",
+			"\x1b[uZ",
+		},
+		want: []string{"abZ       ", "          "},
+		pos:  uv.Pos(3, 0),
+	},
+	{
+		name: "SCOSC Is DECSLRM With Margins Enabled",
+		w:    10, h: 2,
+		input: []string{
+			"ab\x1b[?69h\x1b[3;8s", // margins, not a save
+			"\x1b[2;4H",
+			"\x1b[uZ", // restores home: nothing was saved
+		},
+		want: []string{"Zb        ", "          "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "Mode 1048 Saves And Restores",
+		w:    10, h: 2,
+		input: []string{
+			"ab\x1b[?1048h",
+			"\x1b[2;1H",
+			"\x1b[?1048lc",
+		},
+		want: []string{"abc       ", "          "},
+		pos:  uv.Pos(3, 0),
+	},
+	{
+		name: "Mode 1049 Restores G0 Designation On Return",
+		w:    10, h: 1,
+		input: []string{
+			"\x1b[?1049h\x1b(0", // special drawing in the alternate screen
+			"\x1b[?1049lq",
+		},
+		want: []string{"q         "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "Mode 1049 Restores Origin Mode On Return",
+		w:    10, h: 3,
+		input: []string{
+			"\x1b[?1049h\x1b[2;3r\x1b[?6h",
+			"\x1b[?1049l\x1b[3;1HX", // relative to the screen
+		},
+		want: []string{"          ", "          ", "X         "},
+		pos:  uv.Pos(1, 2),
+	},
+	{
+		name: "DECSC Slots Are Per Screen: Alternate Screen Starts Unsaved",
+		w:    10, h: 3,
+		input: []string{
+			"\x1b[2;2H\x1b7",
+			"\x1b[?1047h", // alternate screen, no save
+			"\x1b[3;3H",
+			"\x1b8Z",
+		},
+		want: []string{"Z         ", "          ", "          "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "DECSC Slots Are Per Screen: Main Screen Keeps Its Slot",
+		w:    10, h: 3,
+		input: []string{
+			"\x1b[2;2H\x1b7",
+			"\x1b[?1047h\x1b[3;3H\x1b7", // alternate screen saves its own
+			"\x1b[?1047l\x1b8Y",
+		},
+		want: []string{"          ", " Y        ", "          "},
+		pos:  uv.Pos(2, 1),
+	},
+	{
+		name: "DECSC Slots Are Per Screen: Alternate Screen Keeps Its Slot",
+		w:    10, h: 3,
+		input: []string{
+			"\x1b[2;2H\x1b7",
+			"\x1b[?1047h\x1b[3;3H\x1b7",
+			"\x1b[?1047l\x1b[?1047h", // back to the alternate screen
+			"\x1b8Z",
+		},
+		want: []string{"          ", "          ", "  Z       "},
+		pos:  uv.Pos(3, 2),
+	},
 }
 
 // TestTerminal tests the terminal.
@@ -3536,6 +3747,125 @@ func TestAltScreenCursorStyle(t *testing.T) {
 	}
 }
 
+// TestSaveCursorState checks what DECSC saves that the text of the screen
+// doesn't show: the pen and the hyperlink, but not the cursor visibility and
+// shape.
+func TestSaveCursorState(t *testing.T) {
+	const link = "\x1b]8;id=1;https://example.com/\x1b\\"
+	for _, tc := range []struct {
+		name  string
+		input string
+		want  uv.Cell
+	}{
+		{"Restores Pen And Link", "\x1b[1;31m" + link + "\x1b7\x1b[0m\x1b]8;;\x1b\\\x1b8X", uv.Cell{
+			Content: "X",
+			Width:   1,
+			Style:   uv.Style{Fg: ansi.Red, Attrs: uv.AttrBold},
+			Link:    uv.Link{URL: "https://example.com/", Params: "id=1"},
+		}},
+		{"Restores Background Pen", "\x1b[44m\x1b7\x1b[0m\x1b8X", uv.Cell{
+			Content: "X",
+			Width:   1,
+			Style:   uv.Style{Bg: ansi.Blue},
+		}},
+		{"Without Save Resets Pen And Link", "\x1b[1;31m" + link + "\x1b8X", uv.Cell{Content: "X", Width: 1}},
+		{"SCORC Restores Pen", "\x1b[3m\x1b[s\x1b[0m\x1b[uX", uv.Cell{
+			Content: "X",
+			Width:   1,
+			Style:   uv.Style{Attrs: uv.AttrItalic},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTestTerminal(t, 10, 2)
+			e.WriteString(tc.input)
+			if got := *e.CellAt(0, 0); got != tc.want {
+				t.Fatalf("cell %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestRestoreCursorKeepsVisibilityAndShape checks that restoring leaves the
+// cursor visibility and shape as they are, and tells the host nothing about
+// them.
+func TestRestoreCursorKeepsVisibilityAndShape(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		input           string
+		restore         string
+		hidden          bool
+		style           CursorStyle
+		blink           bool
+		wantPositionCbs int
+	}{
+		{"Hidden After Save", "\x1b7\x1b[?25l\x1b[6 q\x1b[2;2H", "\x1b8", true, CursorBar, false, 1},
+		{"Visible After Save", "\x1b[?25l\x1b[4 q\x1b7\x1b[?25h\x1b[2 q\x1b[2;2H", "\x1b8", false, CursorBlock, false, 1},
+		{"SCORC", "\x1b[s\x1b[?25l\x1b[6 q\x1b[2;2H", "\x1b[u", true, CursorBar, false, 1},
+		{"Mode 1048", "\x1b[?1048h\x1b[?25l\x1b[6 q\x1b[2;2H", "\x1b[?1048l", true, CursorBar, false, 1},
+		{"Without Save", "\x1b[?25l\x1b[6 q\x1b[2;2H", "\x1b8", true, CursorBar, false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTestTerminal(t, 10, 3)
+			var visibility, style, position int
+			e.SetCallbacks(Callbacks{
+				CursorVisibility: func(bool) { visibility++ },
+				CursorStyle:      func(CursorStyle, bool) { style++ },
+				CursorPosition:   func(_, _ uv.Position) { position++ },
+			})
+			e.WriteString(tc.input)
+			visibility, style, position = 0, 0, 0
+
+			e.WriteString(tc.restore)
+			if got := e.CursorHidden(); got != tc.hidden {
+				t.Errorf("hidden %v, want %v", got, tc.hidden)
+			}
+			if gotStyle, gotBlink := e.CursorStyle(); gotStyle != tc.style || gotBlink != tc.blink {
+				t.Errorf("style %v blink %v, want %v blink %v", gotStyle, gotBlink, tc.style, tc.blink)
+			}
+			if got := e.CursorPosition(); got != uv.Pos(0, 0) {
+				t.Errorf("position %v, want home", got)
+			}
+			if visibility != 0 || style != 0 {
+				t.Errorf("restoring told the host about visibility %d times and shape %d times", visibility, style)
+			}
+			if position != tc.wantPositionCbs {
+				t.Errorf("position callback fired %d times, want %d", position, tc.wantPositionCbs)
+			}
+		})
+	}
+}
+
+// TestRestoreCursorAfterResize checks that a saved position is clamped to the
+// current screen, and that a pending wrap only holds at the last column.
+func TestRestoreCursorAfterResize(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		input        string
+		w, h         int
+		want         []string
+		wantX, wantY int
+	}{
+		{"Shrunk Keeps Pending Wrap", "abcdefgh\x1b7\x1b[3;1H", 5, 2, []string{"abcde", "Z    "}, 1, 1},
+		{"Grown Keeps Pending Wrap", "abcdefgh\x1b7\x1b[3;1H", 10, 2, []string{"abcdefgh  ", "Z         "}, 1, 1},
+		{"Wide Keeps Pending Wrap", "abcdef\u4e00\x1b7\x1b[3;1H", 8, 2, []string{"abcdef\u4e00", "Z       "}, 1, 1},
+		{"Same Width Keeps Pending Wrap", "abcdefgh\x1b7\x1b[3;1H", 8, 2, []string{"abcdefgh", "Z       "}, 1, 1},
+		{"Clamps Row", "\x1b[4;2H\x1b7\x1b[1;1H", 8, 2, []string{"        ", " Z      "}, 2, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTestTerminal(t, 8, 4)
+			e.WriteString(tc.input)
+			e.Resize(tc.w, tc.h)
+			e.WriteString("\x1b8Z")
+			if got := termText(e); !slices.Equal(got, tc.want) {
+				t.Errorf("screen %q, want %q", got, tc.want)
+			}
+			if got := e.CursorPosition(); got != uv.Pos(tc.wantX, tc.wantY) {
+				t.Errorf("position %v, want %d,%d", got, tc.wantX, tc.wantY)
+			}
+		})
+	}
+}
+
 // BenchmarkNewEmulator is what an emulator takes before anything is written.
 func BenchmarkNewEmulator(b *testing.B) {
 	b.ReportAllocs()
@@ -3594,7 +3924,7 @@ func TestCursorPositionOriginMode(t *testing.T) {
 		both    = rows + columns + origin
 		rowsDOM = rows + origin
 		absolut = rows + columns
-		outside = "\x1b[1;1H\x1b7" + both + "\x1b8" // cursor above and left of the margins
+		outside = origin + "\x1b[1;1H\x1b7" + both + "\x1b8" // cursor above and left of the margins
 	)
 	tests := []struct {
 		name  string

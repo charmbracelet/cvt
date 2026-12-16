@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -241,7 +242,7 @@ func compareEmulators(a, b *Emulator) string {
 				}
 			}
 		}
-		if sa.cur != sb.cur || sa.saved != sb.saved {
+		if sa.cur != sb.cur || !reflect.DeepEqual(sa.saved, sb.saved) {
 			return fmt.Sprintf("screen %d cursor: %+v != %+v", i, sa.cur, sb.cur)
 		}
 		if sa.scroll != sb.scroll {

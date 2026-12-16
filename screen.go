@@ -12,7 +12,8 @@ type Screen struct {
 	// The buffer of the screen.
 	buf *uv.RenderBuffer
 	// The cur of the screen.
-	cur, saved Cursor
+	cur   Cursor
+	saved savedCursor
 	// scroll is the scroll region.
 	scroll uv.Rectangle
 	// scrollback is the scrollback buffer for lines scrolled off the top.
@@ -43,6 +44,7 @@ func NewScreen(w, h int) *Screen {
 	s := Screen{
 		buf:        uv.NewRenderBuffer(w, h),
 		scrollback: NewScrollback(DefaultScrollbackSize),
+		saved:      noSavedCursor,
 	}
 	s.scroll = s.buf.Bounds()
 	s.used = make([]int, h)
@@ -56,7 +58,7 @@ func (s *Screen) Reset() {
 	s.buf.Clear()
 	clear(s.used)
 	s.cur = Cursor{}
-	s.saved = Cursor{}
+	s.saved = noSavedCursor
 	s.scroll = s.buf.Bounds()
 	s.gfx = graphics{}
 	s.kittyFlags, s.kittyStack = 0, s.kittyStack[:0]
@@ -123,9 +125,9 @@ func (s *Screen) Resize(width int, height int) {
 	s.scroll = s.buf.Bounds()
 	// The cursor of a screen that isn't the one in use, and a saved one, don't
 	// go through the emulator's resize.
-	for _, c := range []*Cursor{&s.cur, &s.saved} {
-		c.X = max(0, min(c.X, width-1))
-		c.Y = max(0, min(c.Y, height-1))
+	for _, p := range []*uv.Position{&s.cur.Position, &s.saved.Position} {
+		p.X = max(0, min(p.X, width-1))
+		p.Y = max(0, min(p.Y, height-1))
 	}
 	s.dropOffscreenPlacements()
 }
@@ -325,19 +327,16 @@ func (s *Screen) ScrollRegion() uv.Rectangle {
 	return s.scroll
 }
 
-// SaveCursor saves the cursor.
+// SaveCursor saves the cursor position, pen and hyperlink.
 func (s *Screen) SaveCursor() {
-	s.saved = s.cur
+	s.saved.pen, s.saved.link, s.saved.Position = s.cur.Pen, s.cur.Link, s.cur.Position
 }
 
-// RestoreCursor restores the cursor.
+// RestoreCursor restores the cursor position, pen and hyperlink saved by
+// [Screen.SaveCursor]. The cursor is kept on the screen.
 func (s *Screen) RestoreCursor() {
-	old := s.cur.Position
-	s.cur = s.saved
-
-	if s.cb.CursorPosition != nil && (old.X != s.cur.X || old.Y != s.cur.Y) {
-		s.cb.CursorPosition(old, s.cur.Position)
-	}
+	s.cur.Pen, s.cur.Link = s.saved.pen, s.saved.link
+	s.setCursor(s.saved.X, s.saved.Y, false)
 }
 
 // setCursorHidden sets the cursor hidden.

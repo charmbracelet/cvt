@@ -63,14 +63,28 @@ func (e *Emulator) setAltScreenMode(on bool) {
 	}
 }
 
-// saveCursor saves the cursor position.
+// saveCursor saves the cursor state of the screen as in [ansi.DECSC].
 func (e *Emulator) saveCursor() {
 	e.scr.SaveCursor()
+	s := &e.scr.saved
+	s.charsets, s.gl, s.gr = e.charsets, e.gl, e.gr
+	s.originMode, s.atPhantom = e.originMode, e.atPhantom
 }
 
-// restoreCursor restores the cursor position.
+// restoreCursor restores the cursor state the screen saved as in
+// [ansi.DECRC].
 func (e *Emulator) restoreCursor() {
+	saved := &e.scr.saved
+	e.charsets, e.gl, e.gr = saved.charsets, saved.gl, saved.gr
+	if e.originMode != saved.originMode {
+		setting := ansi.ModeReset
+		if saved.originMode {
+			setting = ansi.ModeSet
+		}
+		e.setMode(ansi.ModeOrigin, setting)
+	}
 	e.scr.RestoreCursor()
+	e.atPhantom = saved.atPhantom
 }
 
 // setMode sets the mode to the given value.
@@ -107,6 +121,9 @@ func (e *Emulator) setMode(mode ansi.Mode, setting ansi.ModeSetting) {
 			e.saveCursor()
 		}
 		e.setAltScreenMode(setting.IsSet())
+		if !setting.IsSet() {
+			e.restoreCursor()
+		}
 	case ansi.ModeSynchronizedOutput:
 		if !setting.IsSet() {
 			e.endSync()
