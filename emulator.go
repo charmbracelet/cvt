@@ -21,8 +21,9 @@ type Logger interface {
 type Emulator struct {
 	handlers
 
-	// The terminal's indexed 256 colors.
-	colors [256]color.Color
+	// The terminal's indexed 256 colors, and the ones programs set with OSC 4,
+	// which win until OSC 104 or a reset.
+	colors, oscColors [256]color.Color
 
 	// Both main and alt screens and a pointer to the currently active screen.
 	scrs [2]Screen
@@ -42,7 +43,7 @@ type Emulator struct {
 	modes ansi.Modes
 	// Modes checked for every character or line, kept in step with modes by
 	// setMode so that checking them doesn't cost a map lookup.
-	autoWrap, lineFeedNewLine, originMode bool
+	autoWrap, lineFeedNewLine, originMode, insertMode bool
 
 	// The last written character.
 	lastChar rune // either ansi.Rune or ansi.Grapheme
@@ -59,11 +60,19 @@ type Emulator struct {
 
 	// The terminal's icon name and title.
 	iconName, title string
+	// titleStack holds the icon names and titles pushed by XTWINOPS.
+	titleStack []titleEntry
 	// The current reported working directory. This is not validated.
 	cwd string
 
 	// tabstop is the list of tab stops.
 	tabstops *uv.TabStops
+
+	// The size in pixels of a cell, as reported to the program.
+	cellWidth, cellHeight int
+
+	// upload is the chunked transfer of an image in progress.
+	upload *upload
 
 	// I/O pipes.
 	pr *io.PipeReader
@@ -113,7 +122,8 @@ func NewEmulator(w, h int) *Emulator {
 	})
 	t.pr, t.pw = io.Pipe()
 	t.resetModes()
-	t.tabstops = uv.DefaultTabStops(w)
+	t.resetTabStops()
+	t.cellWidth, t.cellHeight = 10, 20
 	t.registerDefaultHandlers()
 
 	// Default colors
@@ -127,6 +137,25 @@ func NewEmulator(w, h int) *Emulator {
 // SetLogger sets the terminal's logger.
 func (e *Emulator) SetLogger(l Logger) {
 	e.logger = l
+}
+
+// SetCellSize sets the size of a cell in pixels, which the emulator reports to
+// the program. It defaults to 10x20. A change is reported like a resize when
+// the program has turned on in-band resize reports.
+func (e *Emulator) SetCellSize(width, height int) {
+	if width == e.cellWidth && height == e.cellHeight {
+		return
+	}
+	e.cellWidth, e.cellHeight = width, height
+	if e.isModeSet(ansi.ModeInBandResize) {
+		_, _ = io.WriteString(e.pw, e.inBandResize())
+	}
+}
+
+// inBandResize returns the in-band resize report for the current size.
+func (e *Emulator) inBandResize() string {
+	w, h := e.Width(), e.Height()
+	return ansi.InBandResize(h, w, h*e.cellHeight, w*e.cellWidth)
 }
 
 // SetCallbacks sets the terminal's callbacks.
@@ -173,10 +202,7 @@ func (e *Emulator) SetCell(x, y int, c *uv.Cell) {
 
 // WidthMethod returns the width method used by the terminal.
 func (e *Emulator) WidthMethod() uv.WidthMethod {
-	if e.isModeSet(ansi.ModeUnicodeCore) {
-		return ansi.GraphemeWidth
-	}
-	return ansi.WcWidth
+	return ansi.GraphemeWidth
 }
 
 // Draw implements the [uv.Drawable] interface.
@@ -268,12 +294,12 @@ func (e *Emulator) Resize(width int, height int) {
 	if e.IsAltScreen() { // otherwise sized as it is switched to
 		e.scrs[1].Resize(width, height)
 	}
-	e.tabstops = uv.DefaultTabStops(width)
+	e.resetTabStops()
 
 	e.setCursor(x, y)
 
 	if e.isModeSet(ansi.ModeInBandResize) {
-		_, _ = io.WriteString(e.pw, ansi.InBandResize(e.Height(), e.Width(), 0, 0))
+		_, _ = io.WriteString(e.pw, e.inBandResize())
 	}
 }
 
@@ -470,12 +496,16 @@ func (e *Emulator) SetDefaultCursorColor(c color.Color) {
 }
 
 // IndexedColor returns a terminal's indexed color. An indexed color is a color
-// between 0 and 255.
+// between 0 and 255. A color the program set with OSC 4 wins over the one set
+// with [Emulator.SetIndexedColor].
 func (e *Emulator) IndexedColor(i int) color.Color {
 	if i < 0 || i > 255 {
 		return nil
 	}
 
+	if c := e.oscColors[i]; c != nil {
+		return c
+	}
 	c := e.colors[i]
 	if c == nil {
 		// Return the default color.
@@ -486,7 +516,8 @@ func (e *Emulator) IndexedColor(i int) color.Color {
 }
 
 // SetIndexedColor sets a terminal's indexed color.
-// The index must be between 0 and 255.
+// The index must be between 0 and 255. Programs can override it with OSC 4
+// until they reset it with OSC 104 or reset the terminal.
 func (e *Emulator) SetIndexedColor(i int, c color.Color) {
 	if i < 0 || i > 255 {
 		return
@@ -497,7 +528,8 @@ func (e *Emulator) SetIndexedColor(i int, c color.Color) {
 
 // resetTabStops resets the terminal tab stops to the default set.
 func (e *Emulator) resetTabStops() {
-	e.tabstops = uv.DefaultTabStops(e.Width())
+	// A tab stop can be set at the cursor of a screen without columns.
+	e.tabstops = uv.DefaultTabStops(max(e.Width(), 1))
 }
 
 func (e *Emulator) logf(format string, v ...any) {
@@ -506,9 +538,8 @@ func (e *Emulator) logf(format string, v ...any) {
 	}
 }
 
-// Scrollback returns the scrollback buffer for the main screen.
-// Returns nil if the terminal is in alternate screen mode, as the alternate
-// screen typically doesn't use scrollback.
+// Scrollback returns the scrollback buffer of the main screen, also while the
+// alternate screen is active, since the alternate screen has none.
 func (e *Emulator) Scrollback() *Scrollback {
 	// Return main screen's scrollback only
 	return e.scrs[0].Scrollback()

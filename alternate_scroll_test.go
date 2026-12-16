@@ -34,7 +34,7 @@ func TestAlternateScroll(t *testing.T) {
 		{"mode reset", on + "\x1b[?1007l", up, ""},
 		{"main screen", "\x1b[?1007h", up, ""},
 		{"left alternate screen", on + "\x1b[?1049l", up, ""},
-		{"x10 tracking", on + "\x1b[?9h", up, "\x1b[M`!!"},
+		{"x10 tracking", on + "\x1b[?9h", up, ""},
 		{"normal tracking", on + "\x1b[?1000h", up, "\x1b[M`!!"},
 		{"button event tracking", on + "\x1b[?1002h", up, "\x1b[M`!!"},
 		{"any event tracking", on + "\x1b[?1003h", down, "\x1b[Ma!!"},

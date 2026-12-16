@@ -65,8 +65,7 @@ func (e *Emulator) SendMouse(m Mouse) {
 // nothing when the program hasn't enabled mouse reporting. With alternate
 // scroll enabled, the wheel sends cursor keys instead.
 func (e *Emulator) mouseSequence(m Mouse) string {
-	// XXX: Support [Utf8ExtMouseMode], [UrxvtExtMouseMode], and
-	// [SgrPixelExtMouseMode].
+	// XXX: Support [Utf8ExtMouseMode] and [UrxvtExtMouseMode].
 	var (
 		enc  ansi.Mode
 		mode ansi.Mode
@@ -101,30 +100,58 @@ func (e *Emulator) mouseSequence(m Mouse) string {
 		// ansi.Utf8ExtMouseMode,
 		ansi.ModeMouseExtSgr,
 		// ansi.UrxvtExtMouseMode,
-		// ansi.SgrPixelExtMouseMode,
+		ansi.ModeMouseExtSgrPixel,
 	} {
 		if e.isModeSet(mm) {
 			enc = mm
 		}
 	}
 
-	// Encode button
 	mouse := m.Mouse()
 	_, isMotion := m.(MouseMotion)
 	_, isRelease := m.(MouseRelease)
-	b := ansi.EncodeMouseButton(mouse.Button, isMotion,
-		mouse.Mod.Contains(ModShift),
-		mouse.Mod.Contains(ModAlt),
-		mouse.Mod.Contains(ModCtrl))
+	isWheel := mouse.Button >= MouseWheelUp && mouse.Button <= MouseWheelRight
+
+	switch {
+	case mode == ansi.ModeMouseX10 && (isMotion || isRelease || mouse.Button < MouseLeft || mouse.Button > MouseRight):
+		// X10 reports presses of the first three buttons only.
+		return ""
+	case isRelease && isWheel:
+		return ""
+	case isMotion && mode != ansi.ModeMouseAnyEvent &&
+		(mode != ansi.ModeMouseButtonEvent || mouse.Button == MouseNone):
+		return ""
+	}
+
+	button := mouse.Button
+	if isRelease && enc == nil {
+		// The default encoding can't tell which button was released.
+		button = MouseNone
+	}
+
+	withMods := mode != ansi.ModeMouseX10
+	b := ansi.EncodeMouseButton(button, isMotion,
+		withMods && mouse.Mod.Contains(ModShift),
+		withMods && mouse.Mod.Contains(ModAlt),
+		withMods && mouse.Mod.Contains(ModCtrl))
+	if b == 0xff { // Invalid button.
+		return ""
+	}
 
 	switch enc {
 	// XXX: Support [ansi.HighlightMouseMode].
-	// XXX: Support [ansi.Utf8ExtMouseMode], [ansi.UrxvtExtMouseMode], and
-	// [ansi.SgrPixelExtMouseMode].
+	// XXX: Support [ansi.Utf8ExtMouseMode] and [ansi.UrxvtExtMouseMode].
 	case nil: // X10 mouse encoding
-		return ansi.MouseX10(b, mouse.X, mouse.Y)
+		// [ansi.MouseX10] converts bytes above 127 to multi-byte runes, so
+		// build the sequence here. Coordinates are clamped to the 223 cells
+		// a byte can hold after the 32 offset and the 1-based origin.
+		x := byte(min(max(mouse.X, 0), 222))
+		y := byte(min(max(mouse.Y, 0), 222))
+		return "\x1b[M" + string([]byte{b + 32, x + 33, y + 33})
 	case ansi.ModeMouseExtSgr: // SGR mouse encoding
 		return ansi.MouseSgr(b, mouse.X, mouse.Y, isRelease)
+	case ansi.ModeMouseExtSgrPixel: // SGR-Pixel mouse encoding
+		return ansi.MouseSgr(b, mouse.X*e.cellWidth, mouse.Y*e.cellHeight, isRelease)
 	}
 	return ""
 }
