@@ -86,7 +86,7 @@ func TestXtgettcap(t *testing.T) {
 		{"string", ansi.XTGETTCAP("TN"), "\x1bP1+r544E=787465726D2D323536636F6C6F72\x1b\\"},
 		{"number", ansi.XTGETTCAP("Co"), "\x1bP1+r436F=323536\x1b\\"},
 		{"boolean", ansi.XTGETTCAP("bce"), "\x1bP1+r626365\x1b\\"},
-		{"escape value", ansi.XTGETTCAP("Se"), "\x1bP1+r5365=1B5B322071\x1b\\"},
+		{"escape value", ansi.XTGETTCAP("Se"), "\x1bP1+r5365=1B5B302071\x1b\\"},
 		{"several", ansi.XTGETTCAP("Co", "bce", "colors"), "\x1bP1+r436F=323536;626365;636F6C6F7273=323536\x1b\\"},
 		{"unknown", ansi.XTGETTCAP("xx"), "\x1bP0+r\x1b\\"},
 		{"unknown after valid", ansi.XTGETTCAP("Co", "xx", "TN"), "\x1bP1+r436F=323536;\x1b\\"},
@@ -112,5 +112,14 @@ func TestXtgettcap(t *testing.T) {
 				t.Errorf("expected %q, got %q", tt.want, got)
 			}
 		})
+	}
+}
+
+func TestXtgettcapSeRestoresCursor(t *testing.T) {
+	e := newTestTerminal(t, 10, 2)
+	style, blink := e.CursorStyle()
+	_, _ = e.WriteString("\x1b[6 q" + termcaps["Se"])
+	if s, b := e.CursorStyle(); s != style || b != blink {
+		t.Fatalf("cursor style = %v, %v after Se, want %v, %v", s, b, style, blink)
 	}
 }

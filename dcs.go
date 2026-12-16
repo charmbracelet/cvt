@@ -181,7 +181,7 @@ var termcaps = map[string]string{
 	"Smulx":  "\x1b[4:%p1%dm",
 	"Setulc": "\x1b[58:2::%p1%{65536}%/%d:%p1%{256}%/%{255}%&%d:%p1%{255}%&%d%;m",
 	"Ss":     "\x1b[%p1%d q",
-	"Se":     "\x1b[2 q",
+	"Se":     "\x1b[0 q",
 }
 
 // handleXtgettcap handles XTGETTCAP, replying with the capabilities named in
