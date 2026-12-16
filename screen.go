@@ -30,6 +30,8 @@ type Screen struct {
 	// of the work. Every write marks the columns it may change, and anything
 	// unusual marks the whole line.
 	used []int
+	// gfx holds the images of the screen.
+	gfx graphics
 }
 
 // NewScreen creates a new screen.
@@ -52,6 +54,7 @@ func (s *Screen) Reset() {
 	s.cur = Cursor{}
 	s.saved = Cursor{}
 	s.scroll = s.buf.Bounds()
+	s.gfx = graphics{}
 }
 
 // Bounds returns the bounds of the screen.
@@ -119,6 +122,7 @@ func (s *Screen) Resize(width int, height int) {
 		c.X = max(0, min(c.X, width-1))
 		c.Y = max(0, min(c.Y, height-1))
 	}
+	s.dropOffscreenPlacements()
 }
 
 // Width returns the width of the screen.
@@ -126,8 +130,9 @@ func (s *Screen) Width() int {
 	return s.buf.Width()
 }
 
-// Clear clears the screen with blank cells.
+// Clear clears the screen with blank cells. It also removes the images.
 func (s *Screen) Clear() {
+	s.gfx = graphics{}
 	s.ClearArea(s.Bounds())
 }
 
@@ -442,13 +447,16 @@ func (s *Screen) insertLines(y, n int) {
 	if n <= 0 || y < scroll.Min.Y || y >= scroll.Max.Y {
 		return
 	}
+	n = min(n, scroll.Max.Y-y)
+	if len(s.gfx.placements) > 0 {
+		s.scrollPlacements(y, n)
+	}
 	if s.reference || !s.fullWidth() {
 		s.buf.InsertLineArea(y, n, s.blankCell(), scroll)
 		s.markAllUsed()
 		return
 	}
 
-	n = min(n, scroll.Max.Y-y)
 	// Move the lines that fall off the bottom to the top and blank them.
 	s.rotateLines(y, scroll.Max.Y, scroll.Max.Y-y-n)
 	for i := y; i < y+n; i++ {
@@ -467,6 +475,9 @@ func (s *Screen) deleteLines(y, n int) {
 		return
 	}
 	n = min(n, scroll.Max.Y-y)
+	if len(s.gfx.placements) > 0 {
+		s.scrollPlacements(y, -n)
+	}
 	fullWidth := s.fullWidth()
 
 	// Save lines that will be deleted, since they would otherwise be lost
