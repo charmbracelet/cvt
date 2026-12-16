@@ -1946,3 +1946,20 @@ func BenchmarkNewEmulator(b *testing.B) {
 		_ = NewEmulator(120, 40)
 	}
 }
+
+// countLogger counts the messages logged to it.
+type countLogger int
+
+func (l *countLogger) Printf(string, ...any) { *l++ }
+
+func TestStringTerminatorAlone(t *testing.T) {
+	for _, in := range []string{"\x1b]2;title\x1b\\", "\x1b\\"} {
+		var n countLogger
+		e := NewEmulator(10, 2)
+		e.SetLogger(&n)
+		_, _ = e.WriteString(in)
+		if n != 0 {
+			t.Errorf("%q logged %d messages, want none", in, n)
+		}
+	}
+}
