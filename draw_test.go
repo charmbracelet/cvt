@@ -108,6 +108,15 @@ func TestCursorStyle(t *testing.T) {
 	if style != CursorBar || blink {
 		t.Fatalf("expected steady bar, got style=%v blink=%v", style, blink)
 	}
+
+	// Like xterm, ignore styles past 6.
+	if _, err := e.WriteString("\x1b[7 q\x1b[8 q"); err != nil {
+		t.Fatal(err)
+	}
+	style, blink = e.CursorStyle()
+	if style != CursorBar || blink {
+		t.Fatalf("expected unknown styles to be ignored, got style=%v blink=%v", style, blink)
+	}
 }
 
 // readInputs reads n bytes the emulator produced on its input pipe.

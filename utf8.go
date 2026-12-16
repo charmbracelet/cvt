@@ -89,13 +89,9 @@ func (e *Emulator) flushGrapheme() {
 		return
 	}
 
-	// XXX: We always use [ansi.GraphemeWidth] here to report accurate widths
-	// and it's up to the caller to decide how to handle Unicode vs non-Unicode
-	// modes.
-	method := ansi.GraphemeWidth
 	graphemes := e.grapheme
 	for len(graphemes) > 0 {
-		cluster, width := ansi.FirstGraphemeCluster(graphemes, method)
+		cluster, width := ansi.FirstGraphemeCluster(graphemes, ansi.GraphemeWidth)
 		if len(cluster) == 0 {
 			break
 		}
