@@ -33,6 +33,12 @@ type Screen struct {
 	// of the work. Every write marks the columns it may change, and anything
 	// unusual marks the whole line.
 	used []int
+	// gfx holds the images of the screen.
+	gfx graphics
+	// kittyFlags and kittyStack are the kitty keyboard protocol flags in
+	// effect and the flags saved by pushing, oldest first.
+	kittyFlags int
+	kittyStack []int
 	// wrapped holds, for each line, whether it continues on the next one,
 	// because writing went past its last column. Rewrapping the screen uses
 	// it to join the lines back.
@@ -75,7 +81,8 @@ func (s *Screen) Reset() {
 	s.cur = Cursor{}
 	s.saved = noSavedCursor
 	s.resetMargins()
-	s.buf.Touched = nil
+	s.gfx = graphics{}
+	s.kittyFlags, s.kittyStack = 0, s.kittyStack[:0]
 }
 
 // resetMargins sets the scroll region to the whole screen.
@@ -159,6 +166,7 @@ func (s *Screen) Resize(width int, height int) {
 	s.wrapped = make([]wrapKind, s.buf.Height())
 	s.scroll = s.buf.Bounds()
 	s.clampCursors()
+	s.dropOffscreenPlacements()
 }
 
 // clampCursors moves the cursor and the saved cursor into the screen.
@@ -183,12 +191,15 @@ func (s *Screen) clampCursors() {
 // ends up after the last cell of its row waits to wrap on its last character.
 // wrap tells whether the cursor waits to wrap, and reflow returns whether it
 // does at the new size. The saved cursor keeps its own.
+//
+// The images move up or down as much as the line of the cursor does.
 func (s *Screen) reflow(width, height int, wrap bool) bool {
 	oldWidth, oldHeight := s.buf.Width(), s.buf.Height()
 	if min(oldWidth, oldHeight, width, height) <= 0 {
 		s.Resize(width, height)
 		return false
 	}
+	oldY := s.cur.Y
 
 	marks := [2]*uv.Position{&s.cur.Position, &s.saved.Position}
 	pending := [2]bool{wrap, s.saved.atPhantom}
@@ -334,6 +345,10 @@ func (s *Screen) reflow(width, height int, wrap bool) bool {
 		}
 	}
 	s.saved.atPhantom = pending[1]
+	// ponytail: lines above the cursor that rewrap to another number of rows
+	// leave their images off by the difference; map each placement like the
+	// cursors if that shows.
+	s.scrollPlacements(0, s.cur.Y-oldY)
 	return pending[0]
 }
 
@@ -387,8 +402,9 @@ func (s *Screen) Width() int {
 	return s.buf.Width()
 }
 
-// Clear clears the screen with blank cells.
+// Clear clears the screen with blank cells. It also removes the images.
 func (s *Screen) Clear() {
+	s.gfx = graphics{}
 	s.ClearArea(s.Bounds())
 }
 
@@ -433,6 +449,8 @@ func (s *Screen) Fill(c *uv.Cell) {
 
 // FillArea fills the given area with the given cell.
 func (s *Screen) FillArea(c *uv.Cell, area uv.Rectangle) {
+	// The buffer loops over the whole area, however far it reaches off screen.
+	area = area.Intersect(s.buf.Bounds())
 	if !s.reference && area.Min.X <= 0 && area.Max.X >= s.buf.Width() && (c == nil || c.Width <= 1) {
 		s.fillLines(c, area)
 	} else {
@@ -447,6 +465,19 @@ func (s *Screen) FillArea(c *uv.Cell, area uv.Rectangle) {
 		}
 	}
 	s.touchArea(area)
+}
+
+// copyArea copies the cells of the src area to the position dst, where the
+// two may overlap. A wide character cut by an edge of src is copied as a
+// blank, and one cut by an edge of the destination is blanked.
+func (s *Screen) copyArea(src uv.Rectangle, dst uv.Position) {
+	// Copying out of a clone gets overlapping areas right.
+	area := s.buf.CloneArea(src)
+	for y, line := range area.Lines {
+		for x := 0; x < len(line); x += max(line[x].Width, 1) {
+			s.SetCell(dst.X+x, dst.Y+y, &line[x])
+		}
+	}
 }
 
 // fillLines fills whole lines at once, which needs none of the fixups for
@@ -505,9 +536,13 @@ func (s *Screen) setCursor(x, y int, margins bool) {
 		y = ordered.Clamp(y, 0, s.buf.Height()-1)
 		x = ordered.Clamp(x, 0, s.buf.Width()-1)
 	} else {
-		y = ordered.Clamp(s.scroll.Min.Y+y, s.scroll.Min.Y, s.scroll.Max.Y-1)
-		x = ordered.Clamp(s.scroll.Min.X+x, s.scroll.Min.X, s.scroll.Max.X-1)
+		// Like xterm, a position left of or above the margins is only
+		// bounded by the screen.
+		y = ordered.Clamp(s.scroll.Min.Y+y, 0, s.scroll.Max.Y-1)
+		x = ordered.Clamp(s.scroll.Min.X+x, 0, s.scroll.Max.X-1)
 	}
+	// A screen without cells has no position to clamp to.
+	x, y = max(x, 0), max(y, 0)
 	s.cur.X, s.cur.Y = x, y
 
 	if s.cb.CursorPosition != nil && (old.X != x || old.Y != y) {
@@ -541,6 +576,7 @@ func (s *Screen) moveCursor(dx, dy int) {
 		x = ordered.Clamp(pt.X, 0, s.buf.Width()-1)
 	}
 
+	x, y = max(x, 0), max(y, 0)
 	s.cur.X, s.cur.Y = x, y
 
 	if s.cb.CursorPosition != nil && (old.X != x || old.Y != y) {
@@ -590,7 +626,7 @@ func (s *Screen) setCursorStyle(style CursorStyle, blink bool) {
 	s.cur.Style = style
 	s.cur.Steady = !blink
 	if changed && s.cb.CursorStyle != nil {
-		s.cb.CursorStyle(style, !blink)
+		s.cb.CursorStyle(style, blink)
 	}
 }
 
@@ -615,27 +651,54 @@ func (s *Screen) HideCursor() {
 }
 
 // InsertCell inserts n blank characters at the cursor position pushing out
-// cells to the right and out of the screen.
+// cells to the right and out of the screen. This has no effect if the cursor
+// is outside the left and right margins.
 func (s *Screen) InsertCell(n int) {
 	if n <= 0 {
 		return
 	}
 
 	x, y := s.cur.X, s.cur.Y
-	s.buf.InsertCellArea(x, y, n, s.blankCell(), s.scroll)
+	// The top and bottom margins don't apply.
+	area := uv.Rect(s.scroll.Min.X, y, s.scroll.Dx(), 1)
+	s.buf.InsertCellArea(x, y, n, s.blankCell(), area)
 	s.markUsed(y, s.buf.Width())
 }
 
 // DeleteCell deletes n cells at the cursor position moving cells to the left.
-// This has no effect if the cursor is outside the scroll region.
+// This has no effect if the cursor is outside the left and right margins.
 func (s *Screen) DeleteCell(n int) {
 	if n <= 0 {
 		return
 	}
 
 	x, y := s.cur.X, s.cur.Y
-	s.buf.DeleteCellArea(x, y, n, s.blankCell(), s.scroll)
+	// The top and bottom margins don't apply.
+	area := uv.Rect(s.scroll.Min.X, y, s.scroll.Dx(), 1)
+	s.buf.DeleteCellArea(x, y, n, s.blankCell(), area)
 	s.markUsed(y, s.buf.Width())
+}
+
+// shiftColumns shifts the columns of every line of the scroll region from
+// column x to the right margin by n. If left is true it deletes the columns at
+// x, filling the right margin with blank cells. Otherwise, it inserts blank
+// columns at x, dropping the ones pushed past the right margin. This has no
+// effect if the cursor is outside the scroll region.
+func (s *Screen) shiftColumns(x, n int, left bool) {
+	if n <= 0 || !s.cur.In(s.scroll) {
+		return
+	}
+
+	blank := s.blankCell()
+	for y := s.scroll.Min.Y; y < s.scroll.Max.Y; y++ {
+		if left {
+			s.buf.DeleteCellArea(x, y, n, blank, s.scroll)
+		} else {
+			s.buf.InsertCellArea(x, y, n, blank, s.scroll)
+		}
+		s.markUsed(y, s.buf.Width())
+	}
+	s.touchArea(uv.Rect(x, s.scroll.Min.Y, s.scroll.Max.X-x, s.scroll.Dy()))
 }
 
 // ScrollUp scrolls the content up n lines within the given region. Lines
@@ -696,6 +759,9 @@ func (s *Screen) insertLines(y, n int) {
 		return
 	}
 	n = min(n, scroll.Max.Y-y)
+	if len(s.gfx.placements) > 0 {
+		s.scrollPlacements(y, n)
+	}
 	if s.fullWidth() {
 		// The lines stay wrapped as they move down, and the new ones are not.
 		w := s.wrapped[y:scroll.Max.Y]
@@ -718,19 +784,22 @@ func (s *Screen) insertLines(y, n int) {
 
 // deleteLines deletes n lines at line y of the scroll region, moving the
 // lines below up and adding blank lines at the bottom margin. Lines deleted
-// from the top of a scroll region that spans the whole width go to the
-// scrollback buffer.
+// from the top of the screen, by a scroll region that spans the whole width,
+// go to the scrollback buffer.
 func (s *Screen) deleteLines(y, n int) {
 	scroll := s.scroll
 	if n <= 0 || y < scroll.Min.Y || y >= scroll.Max.Y {
 		return
 	}
 	n = min(n, scroll.Max.Y-y)
+	if len(s.gfx.placements) > 0 {
+		s.scrollPlacements(y, -n)
+	}
 	fullWidth := s.fullWidth()
 
 	// Save lines that will be deleted, since they would otherwise be lost
 	// during scroll up operations.
-	if fullWidth && s.scrollback != nil && y == scroll.Min.Y {
+	if fullWidth && s.scrollback != nil && y == 0 {
 		for i := range n {
 			s.scrollback.pushRow(s.buf.Lines[y+i], s.used[y+i], s.wrapped[y+i])
 		}
