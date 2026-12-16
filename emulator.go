@@ -136,9 +136,16 @@ func (e *Emulator) SetLogger(l Logger) {
 }
 
 // SetCellSize sets the size of a cell in pixels, which the emulator reports to
-// the program. It defaults to 10x20.
+// the program. It defaults to 10x20. A change is reported like a resize when
+// the program has turned on in-band resize reports.
 func (e *Emulator) SetCellSize(width, height int) {
+	if width == e.cellWidth && height == e.cellHeight {
+		return
+	}
 	e.cellWidth, e.cellHeight = width, height
+	if e.isModeSet(ansi.ModeInBandResize) {
+		_, _ = io.WriteString(e.pw, e.inBandResize())
+	}
 }
 
 // inBandResize returns the in-band resize report for the current size.

@@ -68,6 +68,22 @@ func TestInBandResizeOnResize(t *testing.T) {
 	}
 }
 
+func TestInBandResizeOnCellSize(t *testing.T) {
+	e := newTestTerminal(t, 30, 10)
+	writeAsync(t, e, "\x1b[?2048h")
+	readInputs(t, e, len("\x1b[48;10;30;200;300t"))
+
+	// Setting the same size again reports nothing.
+	go func() {
+		e.SetCellSize(10, 20)
+		e.SetCellSize(7, 15)
+	}()
+	want := "\x1b[48;10;30;150;210t"
+	if got := readInputs(t, e, len(want)); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestWindowOpIgnored(t *testing.T) {
 	// Every one of these must produce no reply, which the report that follows
 	// would otherwise come after.
