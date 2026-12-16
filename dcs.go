@@ -1,6 +1,9 @@
 package cvt
 
 import (
+	"bytes"
+	"encoding/hex"
+	"fmt"
 	"image/color"
 	"strconv"
 
@@ -164,4 +167,46 @@ func appendRange(b []byte, lo, hi int) []byte {
 	b = strconv.AppendInt(b, int64(lo), 10)
 	b = append(b, ';')
 	return strconv.AppendInt(b, int64(hi), 10)
+}
+
+// termcaps are the capabilities XTGETTCAP reports. An empty value marks a
+// boolean capability, which is answered without a value.
+var termcaps = map[string]string{
+	"TN":     "xterm-256color",
+	"name":   "xterm-256color",
+	"Co":     "256",
+	"colors": "256",
+	"RGB":    "8/8/8",
+	"bce":    "",
+	"Smulx":  "\x1b[4:%p1%dm",
+	"Setulc": "\x1b[58:2::%p1%{65536}%/%d:%p1%{256}%/%{255}%&%d:%p1%{255}%&%d%;m",
+	"Ss":     "\x1b[%p1%d q",
+	"Se":     "\x1b[2 q",
+}
+
+// handleXtgettcap handles XTGETTCAP, replying with the capabilities named in
+// the hex-encoded, semicolon-separated list data. Like xterm, it stops at the
+// first name it can't answer, and the reply is valid only if the first name
+// is. A name after a valid one leaves a trailing semicolon in the reply.
+func (e *Emulator) handleXtgettcap(data []byte) {
+	var pt []byte
+	for i, name := range bytes.Split(data, []byte{';'}) {
+		if i > 0 {
+			pt = append(pt, ';')
+		}
+		decoded, err := hex.DecodeString(string(name))
+		value, ok := termcaps[string(decoded)]
+		if err != nil || !ok {
+			break
+		}
+		pt = append(pt, name...)
+		if value != "" {
+			pt = fmt.Appendf(pt, "=%X", value)
+		}
+	}
+	status := '0'
+	if len(pt) > 0 {
+		status = '1'
+	}
+	_, _ = fmt.Fprintf(e.pw, "\x1bP%c+r%s\x1b\\", status, pt)
 }

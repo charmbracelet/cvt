@@ -230,6 +230,15 @@ func (e *Emulator) registerDefaultDcsHandlers() {
 		e.handleRequestStatusString(data)
 		return true
 	})
+
+	e.RegisterDcsHandler(ansi.Command(0, '+', 'q'), func(params ansi.Params, data []byte) bool {
+		// Request Termcap/Terminfo String [ansi.XTGETTCAP]
+		if len(params) > 0 {
+			return false
+		}
+		e.handleXtgettcap(data)
+		return true
+	})
 }
 
 // registerDefaultCcHandlers registers the default control character handlers.
