@@ -468,6 +468,12 @@ func (e *Emulator) registerDefaultEscHandlers() {
 		})
 	}
 
+	e.RegisterEscHandler(ansi.Command(0, '#', '8'), func() bool {
+		// Screen Alignment Display (DECALN)
+		e.alignmentTest()
+		return true
+	})
+
 	e.RegisterEscHandler('D', func() bool {
 		// Index [ansi.IND]
 		e.index()
@@ -1042,6 +1048,12 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		// Select Attribute Change Extent [ansi.DECSACE]
 		n, _, _ := params.Param(0, 0)
 		e.rectExtent = n == 2
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command(0, '!', 'p'), func(_ ansi.Params) bool {
+		// Soft Terminal Reset (DECSTR)
+		e.softReset()
 		return true
 	})
 

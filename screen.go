@@ -59,9 +59,14 @@ func (s *Screen) Reset() {
 	clear(s.used)
 	s.cur = Cursor{}
 	s.saved = noSavedCursor
-	s.scroll = s.buf.Bounds()
+	s.resetMargins()
 	s.gfx = graphics{}
 	s.kittyFlags, s.kittyStack = 0, s.kittyStack[:0]
+}
+
+// resetMargins sets the scroll region to the whole screen.
+func (s *Screen) resetMargins() {
+	s.scroll = s.buf.Bounds()
 }
 
 // Bounds returns the bounds of the screen.

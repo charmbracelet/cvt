@@ -1,6 +1,7 @@
 package cvt
 
 import (
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -30,13 +31,46 @@ func (e *Emulator) fullReset() {
 	// XXX: Do we reset all modes here? Investigate.
 	e.resetModes()
 
-	e.gl, e.gr = 0, 1
-	e.gsingle = 0
+	e.resetCharsets()
 	e.modifyOtherKeys = 0
-	e.charsets = [4]CharSet{}
 	clear(e.oscColors[:])
 	e.atPhantom = false
 	e.rectExtent = false
 	e.grapheme = e.grapheme[:0]
 	e.lastChar = 0
+}
+
+// resetCharsets resets G0-G3 and GL/GR to their defaults and clears any single
+// shift.
+func (e *Emulator) resetCharsets() {
+	e.gl, e.gr = 0, 1
+	e.gsingle = 0
+	e.charsets = [4]CharSet{}
+}
+
+// softReset performs a soft terminal reset as in DECSTR. Like xterm, it also
+// resets the palette and modifyOtherKeys, and leaves the screen, the cursor
+// position, the tab stops and the other modes alone.
+func (e *Emulator) softReset() {
+	e.setMode(ansi.ModeTextCursorEnable, ansi.ModeSet)
+	e.scr.setCursorStyle(CursorBlock, true)
+	e.setMode(ansi.ModeInsertReplace, ansi.ModeReset)
+	e.setMode(ansi.ModeOrigin, ansi.ModeReset)
+	e.setMode(ansi.ModeAutoWrap, ansi.ModeSet)
+	e.setMode(ansi.ModeCursorKeys, ansi.ModeReset)
+	e.setMode(ansi.ModeNumericKeypad, ansi.ModeReset)
+	e.setMode(ansi.ModeLeftRightMargin, ansi.ModeReset)
+	e.scr.resetMargins()
+	e.resetCharsets()
+	e.modifyOtherKeys = 0
+	clear(e.oscColors[:])
+	e.scr.cur.Pen = uv.Style{}
+	e.scr.saved = noSavedCursor
+}
+
+// alignmentTest performs a screen alignment test as in DECALN.
+func (e *Emulator) alignmentTest() {
+	e.scr.resetMargins()
+	e.scr.Fill(&uv.Cell{Content: "E", Width: 1})
+	e.setCursor(0, 0)
 }
