@@ -150,24 +150,63 @@ func TestScrollback(t *testing.T) {
 		t.Logf("scrollback after ED 2: %d lines", newLen)
 	})
 
-	t.Run("ED 3 clears scrollback", func(t *testing.T) {
-		e := NewEmulator(20, 5)
-
-		// Write content that will scroll
-		for i := 0; i < 10; i++ {
-			e.WriteString("line\r\n")
-		}
-
-		// Verify we have scrollback
+	t.Run("ED 3 clears only scrollback", func(t *testing.T) {
+		e := NewEmulator(10, 3)
+		e.WriteString("\x1b[1mone\r\ntwo\r\nthree\r\nfour\r\nfive")
 		if e.ScrollbackLen() == 0 {
-			t.Error("expected scrollback before ED 3")
+			t.Fatal("expected scrollback before ED 3")
 		}
+		want := e.Render()
+		pos := e.CursorPosition()
 
-		// ED 3 (ESC[3J) should clear scrollback
 		e.WriteString("\x1b[3J")
 
-		if e.ScrollbackLen() != 0 {
-			t.Errorf("expected empty scrollback after ED 3, got %d", e.ScrollbackLen())
+		if n := e.ScrollbackLen(); n != 0 {
+			t.Errorf("expected empty scrollback after ED 3, got %d", n)
+		}
+		if got := e.Render(); got != want {
+			t.Errorf("screen changed by ED 3:\n got %q\nwant %q", got, want)
+		}
+		if got := e.CursorPosition(); got != pos {
+			t.Errorf("cursor = %v, want %v", got, pos)
+		}
+		e.WriteString("x")
+		if c := e.CellAt(pos.X, pos.Y); c == nil || c.Style.Attrs&uv.AttrBold == 0 {
+			t.Errorf("pen not preserved by ED 3, cell = %+v", c)
+		}
+	})
+
+	t.Run("ED 3 on alt screen clears main scrollback", func(t *testing.T) {
+		e := NewEmulator(10, 3)
+		e.WriteString("one\r\ntwo\r\nthree\r\nfour\r\nfive")
+		main := e.Render()
+		e.WriteString("\x1b[?1049hALT")
+		alt := e.Render()
+
+		e.WriteString("\x1b[3J")
+
+		if n := e.ScrollbackLen(); n != 0 {
+			t.Errorf("expected empty scrollback after ED 3, got %d", n)
+		}
+		if got := e.Render(); got != alt {
+			t.Errorf("alt screen changed by ED 3:\n got %q\nwant %q", got, alt)
+		}
+		e.WriteString("\x1b[?1049l")
+		if got := e.Render(); got != main {
+			t.Errorf("main screen changed by ED 3:\n got %q\nwant %q", got, main)
+		}
+	})
+
+	t.Run("ED 3 does not feed the sink", func(t *testing.T) {
+		e := NewEmulator(10, 3)
+		e.WriteString("one\r\ntwo\r\nthree\r\nfour\r\nfive")
+		n := 0
+		e.Scrollback().SetSink(func(uv.Line) { n++ })
+
+		e.WriteString("\x1b[3J")
+
+		if n != 0 {
+			t.Errorf("sink got %d lines from ED 3, want 0", n)
 		}
 	})
 }
