@@ -22,6 +22,8 @@ type Scrollback struct {
 	head     int
 	maxLines int
 	sink     func(uv.Line)
+	// offset is how many lines the view is scrolled back, at most len(lines).
+	offset int
 }
 
 // NewScrollback creates a new scrollback buffer with the given maximum number of lines.
@@ -70,6 +72,9 @@ func (s *Scrollback) pushRow(line uv.Line, used int, wrapped wrapKind) {
 		return
 	}
 
+	if s.offset > 0 {
+		s.offset = min(s.offset+1, s.maxLines)
+	}
 	if len(s.lines) < s.maxLines {
 		s.lines = append(s.lines, slices.Clone(line[:n]))
 		s.wrapped = append(s.wrapped, wrapped)
@@ -209,6 +214,14 @@ func (s *Scrollback) SetMaxLines(maxLines int) {
 	s.lines = append(make([]uv.Line, 0, size), s.lines[len(s.lines)-keep:]...)
 	s.wrapped = append(make([]wrapKind, 0, size), s.wrapped[len(s.wrapped)-keep:]...)
 	s.maxLines = maxLines
+	s.offset = min(s.offset, keep)
+}
+
+// setOffset scrolls the view n lines back, limited to the lines there are.
+func (s *Scrollback) setOffset(n int) {
+	if s != nil {
+		s.offset = max(min(n, len(s.lines)), 0)
+	}
 }
 
 // unroll moves the oldest line to the start of the buffer.
@@ -367,6 +380,7 @@ func (s *Scrollback) Clear() {
 	clear(s.lines)
 	s.lines, s.wrapped = s.lines[:0], s.wrapped[:0]
 	s.head = 0
+	s.offset = 0
 }
 
 // CellAt returns the cell at the given position in the scrollback buffer.

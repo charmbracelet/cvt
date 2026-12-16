@@ -41,6 +41,7 @@ func (e *Emulator) setAltScreenMode(on bool) {
 		return
 	}
 	style, steady := e.scr.cur.Style, e.scr.cur.Steady
+	e.Scrollback().setOffset(0)
 	if on {
 		if w, h := e.scrs[0].Width(), e.scrs[0].Height(); e.scrs[1].Width() != w || e.scrs[1].Height() != h {
 			e.scrs[1].Resize(w, h)
@@ -129,7 +130,7 @@ func (e *Emulator) setMode(mode ansi.Mode, setting ansi.ModeSetting) {
 	case ansi.ModeSynchronizedOutput:
 		if !setting.IsSet() {
 			e.endSync()
-		} else if e.view() == e.scr {
+		} else if !e.syncing() {
 			// Setting it again keeps the frame that is held back.
 			e.beginSync()
 		}

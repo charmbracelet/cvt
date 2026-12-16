@@ -134,3 +134,18 @@ func TestSafeEmulatorText(t *testing.T) {
 		t.Fatalf("expected %q, got %q", want, got)
 	}
 }
+
+func TestSafeEmulatorScrollOffset(t *testing.T) {
+	se := NewSafeEmulator(10, 2)
+	defer se.Close() //nolint:errcheck
+	_, _ = se.Write([]byte("a\r\nb\r\nc\r\nd"))
+
+	se.SetScrollOffset(2)
+	if got := se.ScrollOffset(); got != 2 {
+		t.Fatalf("ScrollOffset() = %d, want 2", got)
+	}
+	se.SetScrollOffset(99)
+	if got := se.ScrollOffset(); got != se.ScrollbackLen() {
+		t.Fatalf("ScrollOffset() = %d, want %d", got, se.ScrollbackLen())
+	}
+}

@@ -281,6 +281,22 @@ func (se *SafeEmulator) Images() []ImagePlacement {
 	return se.Emulator.Images()
 }
 
+// ScrollOffset returns how many lines the view is scrolled back in a
+// concurrency-safe manner. See [Emulator.ScrollOffset].
+func (se *SafeEmulator) ScrollOffset() int {
+	se.mu.RLock()
+	defer se.mu.RUnlock()
+	return se.Emulator.ScrollOffset()
+}
+
+// SetScrollOffset scrolls the view back into the scrollback in a
+// concurrency-safe manner. See [Emulator.SetScrollOffset].
+func (se *SafeEmulator) SetScrollOffset(n int) {
+	se.mu.Lock()
+	defer se.mu.Unlock()
+	se.Emulator.SetScrollOffset(n)
+}
+
 // SetScrollbackSize sets the scrollback buffer size in a concurrency-safe manner.
 func (se *SafeEmulator) SetScrollbackSize(maxLines int) {
 	se.mu.Lock()
