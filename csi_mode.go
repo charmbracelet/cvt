@@ -77,6 +77,7 @@ func (e *Emulator) setMode(mode ansi.Mode, setting ansi.ModeSetting) {
 	e.autoWrap = e.isModeSet(ansi.ModeAutoWrap)
 	e.lineFeedNewLine = e.isModeSet(ansi.ModeLineFeedNewLine)
 	e.originMode = e.isModeSet(ansi.ModeOrigin)
+	e.insertMode = e.isModeSet(ansi.ModeInsertReplace)
 	switch mode {
 	case ansi.ModeTextCursorEnable:
 		e.scr.setCursorHidden(!setting.IsSet())

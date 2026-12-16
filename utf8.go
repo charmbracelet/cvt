@@ -175,8 +175,9 @@ func (e *Emulator) printASCII(run []byte) {
 func (e *Emulator) printASCIICells(chars []byte) {
 	scr := e.scr
 	width := scr.Width()
-	if e.gsingle != 0 || e.charsets[e.gl] != nil || width <= 0 {
-		// Character set mappings apply, or there are no cells to write.
+	if e.gsingle != 0 || e.charsets[e.gl] != nil || width <= 0 || e.insertMode {
+		// Character set mappings or insert mode apply, or there are no cells
+		// to write.
 		for _, c := range chars {
 			e.handleGrapheme(asciiStrings[c], 1)
 		}
@@ -278,6 +279,17 @@ func (e *Emulator) handleGrapheme(content string, width int) {
 		} else {
 			x = max(0, cols-cell.Width)
 		}
+	}
+
+	if e.insertMode {
+		// Make room for the character the way [ansi.ICH] does, up to the
+		// right margin when the cursor is inside the margins.
+		area := uv.Rect(0, y, cols, 1)
+		if m := e.scr.scroll; e.isModeSet(ansi.ModeLeftRightMargin) && x >= m.Min.X && x < m.Max.X {
+			area.Min.X, area.Max.X = m.Min.X, m.Max.X
+		}
+		e.scr.buf.InsertCellArea(x, y, cell.Width, e.scr.blankCell(), area)
+		e.scr.markUsed(y, area.Max.X)
 	}
 
 	e.scr.SetCell(x, y, &cell)

@@ -42,7 +42,7 @@ type Emulator struct {
 	modes ansi.Modes
 	// Modes checked for every character or line, kept in step with modes by
 	// setMode so that checking them doesn't cost a map lookup.
-	autoWrap, lineFeedNewLine, originMode bool
+	autoWrap, lineFeedNewLine, originMode, insertMode bool
 
 	// The last written character.
 	lastChar rune // either ansi.Rune or ansi.Grapheme

@@ -789,6 +789,161 @@ var cases = []struct {
 		pos: uv.Pos(1, 1),
 	},
 
+	// Insert/Replace Mode [ansi.IRM]
+	{
+		name: "IRM Insert In The Middle",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEF",
+			"\x1b[3G", // move to column 3
+			"\x1b[4h",
+			"xy",
+		},
+		want: []string{"ABxyCDEF  "},
+		pos:  uv.Pos(4, 0),
+	},
+	{
+		name: "IRM Reset Replaces",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEF",
+			"\x1b[3G", // move to column 3
+			"\x1b[4h",
+			"\x1b[4l",
+			"xy",
+		},
+		want: []string{"ABxyEF    "},
+		pos:  uv.Pos(4, 0),
+	},
+	{
+		name: "IRM Insert At The Last Column",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEFGHIJ",
+			"\x1b[4h",
+			"\x1b[10G", // move to last column
+			"X",
+		},
+		want: []string{"ABCDEFGHIX"},
+		pos:  uv.Pos(9, 0),
+	},
+	{
+		name: "IRM Pushes Cells Past The Right Edge",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEFGHIJ",
+			"\x1b[4h",
+			"\x1b[9G", // move to column 9
+			"X",
+		},
+		want: []string{"ABCDEFGHXI"},
+		pos:  uv.Pos(9, 0),
+	},
+	{
+		name: "IRM Inside Left Right Margins",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEFGHIJ",
+			"\x1b[?69h", // enable left/right margins
+			"\x1b[3;6s", // set left/right margins
+			"\x1b[4h",
+			"\x1b[1;4H", // move cursor in region
+			"X",
+		},
+		want: []string{"ABCXDEGHIJ"},
+		pos:  uv.Pos(4, 0),
+	},
+	{
+		name: "IRM Outside Left Right Margins",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEFGHIJ",
+			"\x1b[?69h", // enable left/right margins
+			"\x1b[3;6s", // set left/right margins
+			"\x1b[4h",
+			"\x1b[1;9H", // move cursor out of region
+			"X",
+		},
+		want: []string{"ABCDEFGHXI"},
+		pos:  uv.Pos(9, 0),
+	},
+	{
+		name: "IRM Wide Character",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEF",
+			"\x1b[3G", // move to column 3
+			"\x1b[4h",
+			"世",
+		},
+		want: []string{"AB世CDEF  "},
+		pos:  uv.Pos(4, 0),
+	},
+	{
+		name: "IRM Wide Character Pushes Cells Past The Right Edge",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEFGHIJ",
+			"\x1b[7G", // move to column 7
+			"\x1b[4h",
+			"世",
+		},
+		want: []string{"ABCDEF世GH"},
+		pos:  uv.Pos(8, 0),
+	},
+	{
+		name: "IRM Autowrap Inserts On The Next Line",
+		w:    5, h: 2,
+		input: []string{
+			"ABCDE",
+			"\x1b[2;1H", // move to the next line
+			"12",
+			"\x1b[1;5H", // move to last column
+			"\x1b[4h",
+			"X", // replaces E and sets pending wrap
+			"Y", // wraps, then inserts
+		},
+		want: []string{"ABCDX", "Y12  "},
+		pos:  uv.Pos(1, 1),
+	},
+	{
+		name: "IRM Wide Character Wraps Before Inserting",
+		w:    5, h: 2,
+		input: []string{
+			"ABCD",
+			"\x1b[2;1H", // move to the next line
+			"12",
+			"\x1b[1;5H", // move to last column
+			"\x1b[4h",
+			"世",
+		},
+		want: []string{"ABCD ", "世12 "},
+		pos:  uv.Pos(2, 1),
+	},
+	{
+		name: "IRM Without Autowrap",
+		w:    5, h: 1,
+		input: []string{
+			"\x1b[?7l", // disable autowrap
+			"\x1b[4h",
+			"ABCDEF",
+		},
+		want: []string{"ABCDF"},
+		pos:  uv.Pos(4, 0),
+	},
+	{
+		name: "IRM Long ASCII Run",
+		w:    6, h: 2,
+		input: []string{
+			"012345ABCDEF",
+			"\x1b[H",
+			"\x1b[4h",
+			"xyzuvw12", // one write
+		},
+		want: []string{"xyzuvw", "12ABCD"},
+		pos:  uv.Pos(2, 1),
+	},
+
 	// Delete Character [ansi.DCH]
 	{
 		name: "DCH Simple Delete Character",
@@ -1835,6 +1990,38 @@ func termText(term *Emulator) []string {
 
 // Erasing the whole screen fills it with the current background color, like
 // the other erase sequences do.
+// DECRQM reports insert/replace mode, and RIS puts it back to replace.
+func TestInsertReplaceMode(t *testing.T) {
+	e := newTestTerminal(t, 10, 1)
+	request := func() string {
+		t.Helper()
+		done := make(chan struct{})
+		go func() {
+			e.WriteString("\x1b[4$p")
+			close(done)
+		}()
+		got := readInputs(t, e, len("\x1b[4;2$y"))
+		<-done
+		return got
+	}
+
+	if got, want := request(), "\x1b[4;2$y"; got != want {
+		t.Fatalf("default: got %q, want %q", got, want)
+	}
+	e.WriteString("\x1b[4h")
+	if got, want := request(), "\x1b[4;1$y"; got != want {
+		t.Fatalf("after set: got %q, want %q", got, want)
+	}
+	e.WriteString("\x1bc")
+	if got, want := request(), "\x1b[4;2$y"; got != want {
+		t.Fatalf("after RIS: got %q, want %q", got, want)
+	}
+	e.WriteString("ABC\x1b[1Gx")
+	if got, want := termText(e)[0], "xBC       "; got != want {
+		t.Fatalf("after RIS: got %q, want %q", got, want)
+	}
+}
+
 func TestEraseDisplayKeepsBackground(t *testing.T) {
 	term := newTestTerminal(t, 4, 2)
 	term.WriteString("ab\x1b[44m\x1b[2J\x1b[0m")
