@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"image/color"
 	"io"
+	"slices"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -26,23 +27,65 @@ func (e *Emulator) handleTitle(cmd int, data []byte) {
 	name := string(text)
 	switch cmd {
 	case 0: // Set window title and icon name
-		e.iconName, e.title = name, name
-		if e.cb.Title != nil {
-			e.cb.Title(name)
-		}
-		if e.cb.IconName != nil {
-			e.cb.IconName(name)
-		}
+		e.setTitle(name)
+		e.setIconName(name)
 	case 1: // Set icon name
-		e.iconName = name
-		if e.cb.IconName != nil {
-			e.cb.IconName(name)
-		}
+		e.setIconName(name)
 	case 2: // Set window title
-		e.title = name
-		if e.cb.Title != nil {
-			e.cb.Title(name)
-		}
+		e.setTitle(name)
+	}
+}
+
+func (e *Emulator) setTitle(name string) {
+	e.title = name
+	if e.cb.Title != nil {
+		e.cb.Title(name)
+	}
+}
+
+func (e *Emulator) setIconName(name string) {
+	e.iconName = name
+	if e.cb.IconName != nil {
+		e.cb.IconName(name)
+	}
+}
+
+// maxTitleStack is the most entries xterm keeps on the title stack.
+const maxTitleStack = 10
+
+// Which parts of an entry on the title stack are meant to be restored.
+const (
+	titleIcon = 1 << iota
+	titleWindow
+)
+
+type titleEntry struct {
+	iconName, title string
+	which           int
+}
+
+// pushTitle pushes the parts of the icon name and title selected by which on
+// the title stack, dropping the oldest entry if it is full.
+func (e *Emulator) pushTitle(which int) {
+	if len(e.titleStack) == maxTitleStack {
+		e.titleStack = slices.Delete(e.titleStack, 0, 1)
+	}
+	e.titleStack = append(e.titleStack, titleEntry{e.iconName, e.title, which})
+}
+
+// popTitle pops the title stack and restores the parts of the icon name and
+// title selected by which that were pushed.
+func (e *Emulator) popTitle(which int) {
+	if len(e.titleStack) == 0 {
+		return
+	}
+	entry := e.titleStack[len(e.titleStack)-1]
+	e.titleStack = e.titleStack[:len(e.titleStack)-1]
+	if which&entry.which&titleWindow != 0 {
+		e.setTitle(entry.title)
+	}
+	if which&entry.which&titleIcon != 0 {
+		e.setIconName(entry.iconName)
 	}
 }
 

@@ -235,6 +235,13 @@ func (se *SafeEmulator) ScrollbackCellAt(x, y int) *uv.Cell {
 	return cloneCell(se.Emulator.ScrollbackCellAt(x, y))
 }
 
+// SetCellSize sets the cell size in pixels in a concurrency-safe manner.
+func (se *SafeEmulator) SetCellSize(width, height int) {
+	se.mu.Lock()
+	defer se.mu.Unlock()
+	se.Emulator.SetCellSize(width, height)
+}
+
 // SetScrollbackSize sets the scrollback buffer size in a concurrency-safe manner.
 func (se *SafeEmulator) SetScrollbackSize(maxLines int) {
 	se.mu.Lock()
