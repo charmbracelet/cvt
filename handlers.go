@@ -214,6 +214,7 @@ func (e *Emulator) registerDefaultHandlers() {
 	e.registerDefaultCsiHandlers()
 	e.registerDefaultEscHandlers()
 	e.registerDefaultOscHandlers()
+	e.RegisterApcHandler(e.handleGraphics)
 }
 
 // registerDefaultCcHandlers registers the default control character handlers.

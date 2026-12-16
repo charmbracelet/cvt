@@ -70,6 +70,9 @@ type Emulator struct {
 	// The size in pixels of a cell, as reported to the program.
 	cellWidth, cellHeight int
 
+	// upload is the chunked transfer of an image in progress.
+	upload *upload
+
 	// I/O pipes.
 	pr *io.PipeReader
 	pw *io.PipeWriter
