@@ -130,7 +130,7 @@ func (e *Emulator) setMode(mode ansi.Mode, setting ansi.ModeSetting) {
 	case ansi.ModeSynchronizedOutput:
 		if !setting.IsSet() {
 			e.endSync()
-		} else if e.view() == e.scr {
+		} else if !e.syncing() {
 			// Setting it again keeps the frame that is held back.
 			e.beginSync()
 		}

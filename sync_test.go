@@ -2,6 +2,7 @@ package cvt
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -116,6 +117,39 @@ func TestSynchronizedOutputImages(t *testing.T) {
 	e.WriteString("\x1b[?2026l")
 	if got := e.Images(); len(got) != 2 || got[0].Bounds != uv.Rect(0, 0, 1, 1) {
 		t.Fatalf("Images() = %v, want the live ones", got)
+	}
+}
+
+// TestSynchronizedOutputScrolledBack verifies that a view scrolled back shows
+// the live screen, since the scrollback is live.
+func TestSynchronizedOutputScrolledBack(t *testing.T) {
+	tests := []struct {
+		name          string
+		before, after int // the offset before the mode is set, and after it, or -1
+		want          []string
+		cell          string
+	}{
+		{"on the screen", 0, -1, []string{"b", "c", "d"}, "b"},
+		{"scrolled back", 1, -1, []string{"a", "b", "c"}, "c"},
+		{"scrolled back while set", 0, 1, []string{"b", "c", "d"}, "c"},
+		{"scrolled to the screen while set", 1, 0, []string{"b", "c", "d"}, "b"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newTestTerminal(t, 5, 3)
+			e.WriteString("a\r\nb\r\nc\r\nd")
+			e.SetScrollOffset(tt.before)
+			e.WriteString("\x1b[?2026h\r\ne")
+			if tt.after >= 0 {
+				e.SetScrollOffset(tt.after)
+			}
+			if got := viewRows(e); !slices.Equal(got, tt.want) {
+				t.Errorf("Draw() = %q, want %q", got, tt.want)
+			}
+			if got := e.CellAt(0, 0).Content; got != tt.cell {
+				t.Errorf("CellAt(0, 0) = %q, want %q", got, tt.cell)
+			}
+		})
 	}
 }
 

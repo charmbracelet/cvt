@@ -189,13 +189,20 @@ func (e *Emulator) SetCallbacks(cb Callbacks) {
 // last output, since a program can leave the mode set.
 const SyncTimeout = time.Second
 
+// syncing reports whether synchronized output holds back the screen.
+func (e *Emulator) syncing() bool {
+	return !e.syncStart.IsZero() && time.Since(e.syncStart) < SyncTimeout
+}
+
 // view returns the screen the getters read: the copy taken when synchronized
-// output was set, for up to [SyncTimeout], and the live screen otherwise.
+// output was set, for up to [SyncTimeout], and the live screen otherwise. A
+// view scrolled back shows the live screen below the scrollback, which is
+// always live.
 //
 // It must not change the emulator, since [SafeEmulator] calls it with only a
 // read lock held.
 func (e *Emulator) view() *Screen {
-	if !e.syncStart.IsZero() && time.Since(e.syncStart) < SyncTimeout {
+	if e.syncing() && e.ScrollOffset() == 0 {
 		return &e.syncScr
 	}
 	return e.scr
@@ -249,7 +256,8 @@ func (e *Emulator) String() string {
 // [Emulator.CursorStyle] show the screen as it was when the mode was set,
 // while writes keep updating the live screen. The live screen shows again once
 // the mode is reset, the emulator is resized or reset, or [SyncTimeout] has
-// passed since the mode was set. Switching to or from the alternate screen
+// passed since the mode was set, and while the view is scrolled back, see
+// [Emulator.ScrollOffset]. Switching to or from the alternate screen
 // does not end it: the screen shown stays the one that was visible when the
 // mode was set, so a frame that switches screens still appears all at once.
 // The size, [Emulator.IsAltScreen], the scrollback and the default colors are
