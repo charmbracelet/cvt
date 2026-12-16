@@ -72,6 +72,7 @@ func (s *Screen) Reset() {
 	clear(s.used)
 	clear(s.wrapped)
 	s.scrollback.endLine()
+	s.scrollback.setOffset(0)
 	s.cur = Cursor{}
 	s.saved = noSavedCursor
 	s.resetMargins()

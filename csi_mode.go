@@ -40,6 +40,7 @@ func (e *Emulator) setAltScreenMode(on bool) {
 		// Already in alternate screen mode, or normal screen, do nothing.
 		return
 	}
+	e.Scrollback().setOffset(0)
 	if on {
 		if w, h := e.scrs[0].Width(), e.scrs[0].Height(); e.scrs[1].Width() != w || e.scrs[1].Height() != h {
 			e.scrs[1].Resize(w, h)

@@ -188,29 +188,41 @@ func (e *Emulator) WidthMethod() uv.WidthMethod {
 // since the last write: most hosts (including Bubble Tea) rebuild the frame
 // every render pass and diff it themselves, so an incremental paint here
 // would make content vanish between writes.
+//
+// While the view is scrolled back, see [Emulator.ScrollOffset], it paints the
+// view: lines of the scrollback on top, and rows of the screen below.
 func (e *Emulator) Draw(scr uv.Screen, area uv.Rectangle) {
 	bg := uv.EmptyCell
 	bg.Style.Bg = e.BackgroundColor()
 	screen.FillArea(scr, &bg, area)
+	offset := e.ScrollOffset()
 	// One cell is reused for every cell drawn, rather than allocating a copy
 	// of each: screens copy the cells they are given.
 	var c uv.Cell
 	for y := 0; y < e.Height(); y++ {
+		var line uv.Line
+		if row := y - offset; row < 0 {
+			line = e.Scrollback().Line(e.ScrollbackLen() + row)
+		} else {
+			line = e.scr.buf.Lines[row]
+		}
 		for x := 0; x < e.Width(); {
 			w := 1
-			if cell := e.CellAt(x, y); cell != nil {
-				c = *cell
-				if c.Width > 1 {
-					w = c.Width
-				}
-				if c.Style.Bg == nil && e.bgColor != nil {
-					c.Style.Bg = e.bgColor
-				}
-				if c.Style.Fg == nil && e.fgColor != nil {
-					c.Style.Fg = e.fgColor
-				}
-				scr.SetCell(x+area.Min.X, y+area.Min.Y, &c)
+			// A line of the scrollback can be shorter than the screen.
+			c = uv.EmptyCell
+			if x < len(line) {
+				c = line[x]
 			}
+			if c.Width > 1 {
+				w = c.Width
+			}
+			if c.Style.Bg == nil && e.bgColor != nil {
+				c.Style.Bg = e.bgColor
+			}
+			if c.Style.Fg == nil && e.fgColor != nil {
+				c.Style.Fg = e.fgColor
+			}
+			scr.SetCell(x+area.Min.X, y+area.Min.Y, &c)
 			x += w
 		}
 	}
@@ -251,6 +263,7 @@ func (e *Emulator) CursorStyle() (style CursorStyle, blink bool) {
 // like the other terminals do. The alternate screen does not, since programs
 // that use it draw it again once they hear about the new size.
 func (e *Emulator) Resize(width int, height int) {
+	e.Scrollback().setOffset(0)
 	old := e.scr.cur.Position
 	if e.IsAltScreen() { // otherwise sized as it is switched to
 		e.mainPhantom = e.scrs[0].reflow(width, height, e.mainPhantom)
@@ -523,6 +536,39 @@ func (e *Emulator) ScrollbackLen() int {
 		return 0
 	}
 	return sb.Len()
+}
+
+// ScrollOffset returns how many lines the view is scrolled back into the
+// scrollback: 0 shows the live screen, which it is always on the alternate
+// screen.
+//
+// Rows are numbered the same way in every API that takes one: a Y in
+// [0, [Emulator.Height]) is a screen row, as in [Emulator.CellAt], and a
+// negative Y is a line of the main screen's scrollback, -1 being the newest.
+// With an offset of n, the view shows the rows from -n to Height()-1-n.
+//
+// [Emulator.Draw] paints the view. [Emulator.CellAt], [Emulator.String],
+// [Emulator.Render], [Emulator.Touched] and [Emulator.CursorPosition] stay on
+// the live screen, and a host that draws the cursor on the view offsets it, or
+// hides it, itself.
+//
+// The view stays on the same text as lines scroll into the scrollback, so the
+// offset grows with them, up to [Emulator.ScrollbackLen]. It goes back to 0
+// when the active screen changes, and on [Emulator.Resize] and a full reset.
+func (e *Emulator) ScrollOffset() int {
+	if sb := e.Scrollback(); sb != nil {
+		return sb.offset
+	}
+	return 0
+}
+
+// SetScrollOffset scrolls the view n lines back into the scrollback, limited
+// to [0, [Emulator.ScrollbackLen]]. It has no effect on the alternate screen.
+// See [Emulator.ScrollOffset].
+func (e *Emulator) SetScrollOffset(n int) {
+	if !e.IsAltScreen() {
+		e.Scrollback().setOffset(n)
+	}
 }
 
 // ScrollbackCellAt returns the cell at the given position in the scrollback buffer.
