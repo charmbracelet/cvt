@@ -1834,6 +1834,19 @@ func termText(term *Emulator) []string {
 	return lines
 }
 
+func TestPrimaryDeviceAttributes(t *testing.T) {
+	e := newTestTerminal(t, 20, 5)
+	const want = "\x1b[?62;1;22c"
+	done := make(chan string, 1)
+	go func() { done <- readInputs(t, e, len(want)) }()
+	if _, err := e.WriteString("\x1b[c"); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-done; got != want {
+		t.Fatalf("expected %q, got %q", want, got)
+	}
+}
+
 // Erasing the whole screen fills it with the current background color, like
 // the other erase sequences do.
 func TestEraseDisplayKeepsBackground(t *testing.T) {

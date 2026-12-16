@@ -696,7 +696,6 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		_, _ = io.WriteString(e.pw, ansi.PrimaryDeviceAttributes(
 			62, // VT220
 			1,  // 132 columns
-			6,  // Selective Erase
 			22, // ANSI color
 		))
 		return true
