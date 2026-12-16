@@ -759,7 +759,7 @@ func TestGraphicsClear(t *testing.T) {
 		{"erase above", "\x1b[6;1H\x1b[1J", 1},
 		{"erase line", "\x1b[2K", 1},
 		{"erase screen", "\x1b[2J", 0},
-		{"erase screen and scrollback", "\x1b[3J", 0},
+		{"erase saved lines", "\x1b[3J", 1},
 		{"soft reset", "\x1b[!p", 1},
 		{"reset", "\x1bc", 0},
 		{"alternate screen", "\x1b[?1049h", 1},

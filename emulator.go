@@ -42,7 +42,7 @@ type Emulator struct {
 	modes ansi.Modes
 	// Modes checked for every character or line, kept in step with modes by
 	// setMode so that checking them doesn't cost a map lookup.
-	autoWrap, lineFeedNewLine, originMode bool
+	autoWrap, lineFeedNewLine, originMode, insertMode bool
 
 	// The last written character.
 	lastChar rune // either ansi.Rune or ansi.Grapheme
@@ -121,7 +121,7 @@ func NewEmulator(w, h int) *Emulator {
 	})
 	t.pr, t.pw = io.Pipe()
 	t.resetModes()
-	t.tabstops = uv.DefaultTabStops(w)
+	t.resetTabStops()
 	t.cellWidth, t.cellHeight = 10, 20
 	t.registerDefaultHandlers()
 
@@ -139,9 +139,16 @@ func (e *Emulator) SetLogger(l Logger) {
 }
 
 // SetCellSize sets the size of a cell in pixels, which the emulator reports to
-// the program. It defaults to 10x20.
+// the program. It defaults to 10x20. A change is reported like a resize when
+// the program has turned on in-band resize reports.
 func (e *Emulator) SetCellSize(width, height int) {
+	if width == e.cellWidth && height == e.cellHeight {
+		return
+	}
 	e.cellWidth, e.cellHeight = width, height
+	if e.isModeSet(ansi.ModeInBandResize) {
+		_, _ = io.WriteString(e.pw, e.inBandResize())
+	}
 }
 
 // inBandResize returns the in-band resize report for the current size.
@@ -194,10 +201,7 @@ func (e *Emulator) SetCell(x, y int, c *uv.Cell) {
 
 // WidthMethod returns the width method used by the terminal.
 func (e *Emulator) WidthMethod() uv.WidthMethod {
-	if e.isModeSet(ansi.ModeUnicodeCore) {
-		return ansi.GraphemeWidth
-	}
-	return ansi.WcWidth
+	return ansi.GraphemeWidth
 }
 
 // Draw implements the [uv.Drawable] interface.
@@ -289,7 +293,7 @@ func (e *Emulator) Resize(width int, height int) {
 	if e.IsAltScreen() { // otherwise sized as it is switched to
 		e.scrs[1].Resize(width, height)
 	}
-	e.tabstops = uv.DefaultTabStops(width)
+	e.resetTabStops()
 
 	e.setCursor(x, y)
 
@@ -518,7 +522,8 @@ func (e *Emulator) SetIndexedColor(i int, c color.Color) {
 
 // resetTabStops resets the terminal tab stops to the default set.
 func (e *Emulator) resetTabStops() {
-	e.tabstops = uv.DefaultTabStops(e.Width())
+	// A tab stop can be set at the cursor of a screen without columns.
+	e.tabstops = uv.DefaultTabStops(max(e.Width(), 1))
 }
 
 func (e *Emulator) logf(format string, v ...any) {
@@ -527,9 +532,8 @@ func (e *Emulator) logf(format string, v ...any) {
 	}
 }
 
-// Scrollback returns the scrollback buffer for the main screen.
-// Returns nil if the terminal is in alternate screen mode, as the alternate
-// screen typically doesn't use scrollback.
+// Scrollback returns the scrollback buffer of the main screen, also while the
+// alternate screen is active, since the alternate screen has none.
 func (e *Emulator) Scrollback() *Scrollback {
 	// Return main screen's scrollback only
 	return e.scrs[0].Scrollback()
