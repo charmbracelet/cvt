@@ -23,6 +23,13 @@ func TestText(t *testing.T) {
 			want: "ell",
 		},
 		{
+			name: "marked rows end their lines",
+			w:    10, h: 2,
+			input: mark("A") + "ab\r\n" + mark("A") + "cd\r\nef",
+			start: uv.Pos(0, -1), end: uv.Pos(9, 1),
+			want: "ab\ncd\nef",
+		},
+		{
 			name: "single cell",
 			w:    10, h: 3,
 			input: "hello",

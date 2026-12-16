@@ -88,6 +88,7 @@ func fuzzStream(r *rand.Rand, tokens int) []byte {
 			}[r.IntN(16)])
 		case 19:
 			fmt.Fprintf(&b, "\x1b]0;title %d\x07", r.IntN(100))
+			b.WriteString(ansi.FinalTerm(string("ABCD"[r.IntN(4)])))
 		case 20:
 			fmt.Fprintf(&b, "\x1b[%db", r.IntN(20))
 		case 21:

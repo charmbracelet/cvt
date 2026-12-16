@@ -17,7 +17,8 @@ type Scrollback struct {
 	// lines holds the lines, oldest at head once the buffer is full. Until
 	// then head is 0 and new lines are appended.
 	lines []uv.Line
-	// wrapped holds, for each line, whether it continues on the next one.
+	// wrapped holds, for each line, whether it continues on the next one, and
+	// its marks.
 	wrapped  []wrapKind
 	head     int
 	maxLines int
@@ -47,8 +48,8 @@ func (s *Scrollback) Push(line uv.Line) {
 }
 
 // pushRow is Push for a line that is known to be blank from column used on,
-// which saves looking at the blank cells to trim them. wrapped tells that the
-// line continues on the next one.
+// which saves looking at the blank cells to trim them. wrapped tells whether the
+// line continues on the next one, and has its marks.
 func (s *Scrollback) pushRow(line uv.Line, used int, wrapped wrapKind) {
 	if s == nil || s.maxLines <= 0 {
 		return
@@ -61,9 +62,9 @@ func (s *Scrollback) pushRow(line uv.Line, used int, wrapped wrapKind) {
 	// of a line is not part of the text.
 	n := len(line)
 	switch {
-	case wrapped == noWrap || s.sink != nil:
+	case wrapped.wrap() == noWrap || s.sink != nil:
 		n = trimmed(line, used)
-	case wrapped == wideWrap && n > 0 && isBlank(&line[n-1]):
+	case wrapped.wrap() == wideWrap && n > 0 && isBlank(&line[n-1]):
 		n--
 	}
 
@@ -246,7 +247,8 @@ func (s *Scrollback) newest() int {
 // the screen puts after it that is not what it went on in.
 func (s *Scrollback) endLine() {
 	if s != nil && len(s.lines) > 0 {
-		s.wrapped[s.newest()] = noWrap
+		i := s.newest()
+		s.wrapped[i] = s.wrapped[i].marks()
 	}
 }
 
@@ -290,7 +292,7 @@ func (s *Scrollback) pop(n int) ([]uv.Line, []wrapKind) {
 func (s *Scrollback) popWrapped() ([]uv.Line, []wrapKind) {
 	s.unroll()
 	n := 0
-	for s != nil && n < len(s.lines) && s.wrapped[len(s.lines)-1-n] != noWrap {
+	for s != nil && n < len(s.lines) && s.wrapped[len(s.lines)-1-n].wrap() != noWrap {
 		n++
 	}
 	return s.pop(n)
@@ -299,7 +301,7 @@ func (s *Scrollback) popWrapped() ([]uv.Line, []wrapKind) {
 // needsReflow reports whether the lines have to be joined or split to fit
 // the given width.
 func (s *Scrollback) needsReflow(width int) bool {
-	return s != nil && (slices.ContainsFunc(s.wrapped, func(w wrapKind) bool { return w != noWrap }) ||
+	return s != nil && (slices.ContainsFunc(s.wrapped, func(w wrapKind) bool { return w.wrap() != noWrap }) ||
 		slices.ContainsFunc(s.lines, func(l uv.Line) bool { return len(l) > width }))
 }
 
@@ -315,7 +317,7 @@ func (s *Scrollback) rewrap(width int) {
 	var arena []uv.Cell
 	for a := 0; a < len(s.lines); {
 		b := a
-		for b < len(s.lines)-1 && s.wrapped[b] != noWrap {
+		for b < len(s.lines)-1 && s.wrapped[b].wrap() != noWrap {
 			b++
 		}
 		if last := s.lines[b]; b > a || len(last) > width {
@@ -323,12 +325,31 @@ func (s *Scrollback) rewrap(width int) {
 			n := textLen(last, len(last))
 			s.lines[b] = last[:n:n]
 		}
-		lines, kinds = appendRows(lines, kinds, &arena, s.lines[a:b+1], width, 0)
+		lines, kinds = appendRows(lines, kinds, &arena, s.lines[a:b+1], s.wrapped[a:b+1], width, 0)
 		a = b + 1
 	}
 	drop := max(len(lines)-s.maxLines, 0)
 	clear(lines[:drop])
 	s.lines, s.wrapped = lines[drop:], kinds[drop:]
+}
+
+// marked appends to rows the position of each line that has the mark bit,
+// oldest first, counting from the newest line, which is -1.
+func (s *Scrollback) marked(rows []int, bit wrapKind) []int {
+	if s == nil {
+		return rows
+	}
+	n := len(s.lines)
+	for i := range n {
+		j := s.head + i
+		if j >= n {
+			j -= n
+		}
+		if s.wrapped[j]&bit != 0 {
+			rows = append(rows, i-n)
+		}
+	}
+	return rows
 }
 
 // Line returns the line at the given index.
@@ -352,7 +373,7 @@ func (s *Scrollback) row(index int) (uv.Line, wrapKind) {
 	if index >= len(s.lines) {
 		index -= len(s.lines)
 	}
-	return s.lines[index], s.wrapped[index]
+	return s.lines[index], s.wrapped[index].wrap()
 }
 
 // Lines returns all lines in the scrollback buffer.
