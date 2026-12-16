@@ -1950,6 +1950,28 @@ func BenchmarkNewEmulator(b *testing.B) {
 // Cursor positioning sequences are relative to the margins in origin mode and
 // absolute otherwise. The margins are rows 3 to 6 and columns 4 to 8 of a 10x8
 // screen.
+func TestCursorPositionReportOriginMode(t *testing.T) {
+	const margins = "\x1b[3;6r\x1b[?69h\x1b[4;8s"
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"absolute", margins + "\x1b[4;5H", "\x1b[4;5R\x1b[?4;5R"},
+		{"origin", margins + "\x1b[?6h\x1b[2;3H", "\x1b[2;3R\x1b[?2;3R"},
+		{"origin rows only", "\x1b[3;6r\x1b[?6h\x1b[2;3H", "\x1b[2;3R\x1b[?2;3R"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			term := newTestTerminal(t, 10, 8)
+			go term.WriteString(tt.input + "\x1b[6n\x1b[?6n")
+			if got := readInputs(t, term, len(tt.want)); got != tt.want {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestCursorPositionOriginMode(t *testing.T) {
 	const (
 		rows    = "\x1b[3;6r"
