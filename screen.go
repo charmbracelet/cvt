@@ -172,10 +172,12 @@ func (s *Screen) clampCursors() {
 // reflow resizes the screen like [Screen.Resize], and rewraps its text.
 //
 // The lines the text wrapped into are joined back, in the screen and in the
-// scrollback, and split again at the new width. The text stays at the bottom
-// of the screen, with the lines that do not fit going to the scrollback and
-// the lines it holds coming back as the screen gets taller. The cursor and the
-// saved cursor stay at the same place in their line of text.
+// scrollback, and split again at the new width. Text that ends at the bottom
+// of the screen stays there, with the lines that do not fit going to the
+// scrollback and the lines it holds coming back as the screen gets taller.
+// Text that ends above the bottom keeps its top, and the blank lines below it
+// go first as the screen gets shorter. The cursor and the saved cursor stay at
+// the same place in their line of text.
 //
 // A cursor that waits to wrap stays after the character it is on, and one that
 // ends up after the last cell of its row waits to wrap on its last character.
@@ -285,10 +287,14 @@ func (s *Screen) reflow(width, height int, wrap bool) bool {
 		a = b + 1
 	}
 
-	// The cursor stays on the screen, with the text above it going to the
-	// scrollback, and the rows of the scrollback that fit coming back.
+	// The cursor stays on the screen. Text that ends above the bottom keeps
+	// its top, so that a screen erased into the scrollback stays erased.
 	kept := sb.Len()
-	top := min(max(kept+len(rows)-height, 0), kept+row[0])
+	top := max(kept+len(rows)-height, 0)
+	if bottom < oldHeight-1 {
+		top = max(top, kept)
+	}
+	top = min(top, kept+row[0])
 	for m, c := range marks {
 		if row[m] >= 0 {
 			c.X, c.Y = col[m], kept+row[m]-top
