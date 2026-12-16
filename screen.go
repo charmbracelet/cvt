@@ -52,7 +52,6 @@ func (s *Screen) Reset() {
 	s.cur = Cursor{}
 	s.saved = Cursor{}
 	s.scroll = s.buf.Bounds()
-	s.buf.Touched = nil
 }
 
 // Bounds returns the bounds of the screen.
@@ -114,6 +113,12 @@ func (s *Screen) Resize(width int, height int) {
 	s.used = make([]int, s.buf.Height())
 	s.markAllUsed()
 	s.scroll = s.buf.Bounds()
+	// The cursor of a screen that isn't the one in use, and a saved one, don't
+	// go through the emulator's resize.
+	for _, c := range []*Cursor{&s.cur, &s.saved} {
+		c.X = max(0, min(c.X, width-1))
+		c.Y = max(0, min(c.Y, height-1))
+	}
 }
 
 // Width returns the width of the screen.
@@ -164,6 +169,8 @@ func (s *Screen) Fill(c *uv.Cell) {
 
 // FillArea fills the given area with the given cell.
 func (s *Screen) FillArea(c *uv.Cell, area uv.Rectangle) {
+	// The buffer loops over the whole area, however far it reaches off screen.
+	area = area.Intersect(s.buf.Bounds())
 	if !s.reference && area.Min.X <= 0 && area.Max.X >= s.buf.Width() && (c == nil || c.Width <= 1) {
 		s.fillLines(c, area)
 	} else {
@@ -232,9 +239,13 @@ func (s *Screen) setCursor(x, y int, margins bool) {
 		y = ordered.Clamp(y, 0, s.buf.Height()-1)
 		x = ordered.Clamp(x, 0, s.buf.Width()-1)
 	} else {
-		y = ordered.Clamp(s.scroll.Min.Y+y, s.scroll.Min.Y, s.scroll.Max.Y-1)
-		x = ordered.Clamp(s.scroll.Min.X+x, s.scroll.Min.X, s.scroll.Max.X-1)
+		// Like xterm, a position left of or above the margins is only
+		// bounded by the screen.
+		y = ordered.Clamp(s.scroll.Min.Y+y, 0, s.scroll.Max.Y-1)
+		x = ordered.Clamp(s.scroll.Min.X+x, 0, s.scroll.Max.X-1)
 	}
+	// A screen without cells has no position to clamp to.
+	x, y = max(x, 0), max(y, 0)
 	s.cur.X, s.cur.Y = x, y
 
 	if s.cb.CursorPosition != nil && (old.X != x || old.Y != y) {
@@ -268,6 +279,7 @@ func (s *Screen) moveCursor(dx, dy int) {
 		x = ordered.Clamp(pt.X, 0, s.buf.Width()-1)
 	}
 
+	x, y = max(x, 0), max(y, 0)
 	s.cur.X, s.cur.Y = x, y
 
 	if s.cb.CursorPosition != nil && (old.X != x || old.Y != y) {
@@ -320,7 +332,7 @@ func (s *Screen) setCursorStyle(style CursorStyle, blink bool) {
 	s.cur.Style = style
 	s.cur.Steady = !blink
 	if changed && s.cb.CursorStyle != nil {
-		s.cb.CursorStyle(style, !blink)
+		s.cb.CursorStyle(style, blink)
 	}
 }
 
@@ -447,8 +459,8 @@ func (s *Screen) insertLines(y, n int) {
 
 // deleteLines deletes n lines at line y of the scroll region, moving the
 // lines below up and adding blank lines at the bottom margin. Lines deleted
-// from the top of a scroll region that spans the whole width go to the
-// scrollback buffer.
+// from the top of the screen, by a scroll region that spans the whole width,
+// go to the scrollback buffer.
 func (s *Screen) deleteLines(y, n int) {
 	scroll := s.scroll
 	if n <= 0 || y < scroll.Min.Y || y >= scroll.Max.Y {
@@ -459,7 +471,7 @@ func (s *Screen) deleteLines(y, n int) {
 
 	// Save lines that will be deleted, since they would otherwise be lost
 	// during scroll up operations.
-	if fullWidth && s.scrollback != nil && y == scroll.Min.Y {
+	if fullWidth && s.scrollback != nil && y == 0 {
 		for i := range n {
 			s.scrollback.pushRow(s.buf.Lines[y+i], s.used[y+i])
 		}
