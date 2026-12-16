@@ -52,7 +52,6 @@ func (s *Screen) Reset() {
 	s.cur = Cursor{}
 	s.saved = Cursor{}
 	s.scroll = s.buf.Bounds()
-	s.buf.Touched = nil
 }
 
 // Bounds returns the bounds of the screen.
