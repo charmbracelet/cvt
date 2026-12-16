@@ -232,8 +232,10 @@ func (s *Screen) setCursor(x, y int, margins bool) {
 		y = ordered.Clamp(y, 0, s.buf.Height()-1)
 		x = ordered.Clamp(x, 0, s.buf.Width()-1)
 	} else {
-		y = ordered.Clamp(s.scroll.Min.Y+y, s.scroll.Min.Y, s.scroll.Max.Y-1)
-		x = ordered.Clamp(s.scroll.Min.X+x, s.scroll.Min.X, s.scroll.Max.X-1)
+		// Like xterm, a position left of or above the margins is only
+		// bounded by the screen.
+		y = ordered.Clamp(s.scroll.Min.Y+y, 0, s.scroll.Max.Y-1)
+		x = ordered.Clamp(s.scroll.Min.X+x, 0, s.scroll.Max.X-1)
 	}
 	s.cur.X, s.cur.Y = x, y
 
