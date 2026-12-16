@@ -1,6 +1,7 @@
 package cvt
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1900,6 +1901,27 @@ func TestTabHugeCount(t *testing.T) {
 			}
 			if pos := term.CursorPosition(); pos != tc.pos {
 				t.Errorf("cursor position: want %v, got %v", tc.pos, pos)
+			}
+		})
+	}
+}
+
+// A count of 0 does what a count of 1 does, as in xterm.
+func TestZeroCount(t *testing.T) {
+	for _, final := range "@ABCDEFILMPSTXZabe" {
+		t.Run(string(final), func(t *testing.T) {
+			run := func(count string) ([]string, uv.Position) {
+				term := newTestTerminal(t, 12, 5)
+				for y := range 5 {
+					term.WriteString(string(rune('A'+y)) + "bcdefghijkl")
+				}
+				term.WriteString("\x1b[3;6H\x1b[" + count + string(final))
+				return termText(term), term.CursorPosition()
+			}
+			got, gotPos := run("0")
+			want, wantPos := run("1")
+			if !slices.Equal(got, want) || gotPos != wantPos {
+				t.Errorf("CSI 0 %c: got %q at %v, want %q at %v", final, got, gotPos, want, wantPos)
 			}
 		})
 	}
