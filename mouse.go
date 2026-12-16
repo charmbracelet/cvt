@@ -88,12 +88,18 @@ func (e *Emulator) mouseSequence(m Mouse) string {
 		if !isWheel || !e.IsAltScreen() || !e.isModeSet(modeAlternateScroll) {
 			return ""
 		}
-		if b := m.Mouse().Button; b == MouseWheelUp {
-			return e.keySequence(KeyPressEvent{Code: KeyUp})
-		} else if b == MouseWheelDown {
-			return e.keySequence(KeyPressEvent{Code: KeyDown})
+		var k rune
+		switch m.Mouse().Button {
+		case MouseWheelUp:
+			k = KeyUp
+		case MouseWheelDown:
+			k = KeyDown
+		default:
+			return ""
 		}
-		return ""
+		// Like in kitty, a step of the wheel presses the key and releases it,
+		// which only the kitty keyboard protocol may report.
+		return e.keySequence(KeyPressEvent{Code: k}) + e.keySequence(uv.KeyReleaseEvent{Code: k})
 	}
 
 	for _, mm := range []ansi.DECMode{
