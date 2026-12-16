@@ -89,6 +89,7 @@ func TestXtgettcap(t *testing.T) {
 		{"escape value", ansi.XTGETTCAP("Se"), "\x1bP1+r5365=1B5B302071\x1b\\"},
 		{"several", ansi.XTGETTCAP("Co", "bce", "colors"), "\x1bP1+r436F=323536;626365;636F6C6F7273=323536\x1b\\"},
 		{"unknown", ansi.XTGETTCAP("xx"), "\x1bP0+r\x1b\\"},
+		{"clipboard without a host", ansi.XTGETTCAP("Ms"), "\x1bP0+r\x1b\\"},
 		{"unknown after valid", ansi.XTGETTCAP("Co", "xx", "TN"), "\x1bP1+r436F=323536;\x1b\\"},
 		{"valid after unknown", ansi.XTGETTCAP("xx", "Co"), "\x1bP0+r\x1b\\"},
 		{"lowercase hex", "\x1bP+q436f;626365\x1b\\", "\x1bP1+r436f=323536;626365\x1b\\"},
@@ -112,6 +113,16 @@ func TestXtgettcap(t *testing.T) {
 				t.Errorf("expected %q, got %q", tt.want, got)
 			}
 		})
+	}
+}
+
+func TestXtgettcapClipboard(t *testing.T) {
+	e := newTestTerminal(t, 10, 2)
+	e.SetCallbacks(Callbacks{WriteClipboard: func(byte, []byte) {}})
+	go e.WriteString(ansi.XTGETTCAP("Ms"))
+	want := "\x1bP1+r4D73=1B5D35323B25703125733B257032257307\x1b\\"
+	if got := readInputs(t, e, len(want)); got != want {
+		t.Fatalf("expected %q, got %q", want, got)
 	}
 }
 

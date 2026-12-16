@@ -182,6 +182,7 @@ var termcaps = map[string]string{
 	"Setulc": "\x1b[58:2::%p1%{65536}%/%d:%p1%{256}%/%{255}%&%d:%p1%{255}%&%d%;m",
 	"Ss":     "\x1b[%p1%d q",
 	"Se":     "\x1b[0 q",
+	"Ms":     "\x1b]52;%p1%s;%p2%s\a",
 }
 
 // handleXtgettcap handles XTGETTCAP, replying with the capabilities named in
@@ -196,6 +197,10 @@ func (e *Emulator) handleXtgettcap(data []byte) {
 		}
 		decoded, err := hex.DecodeString(string(name))
 		value, ok := termcaps[string(decoded)]
+		if string(decoded) == "Ms" && e.cb.WriteClipboard == nil {
+			// Like DA1, it claims clipboard access only when the host handles it.
+			ok = false
+		}
 		if err != nil || !ok {
 			break
 		}
