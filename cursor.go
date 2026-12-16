@@ -23,3 +23,20 @@ type Cursor struct {
 	Steady bool // Not blinking
 	Hidden bool
 }
+
+// savedCursor is the state that [ansi.DECSC] saves and [ansi.DECRC] restores.
+type savedCursor struct {
+	pen  uv.Style
+	link uv.Link
+
+	uv.Position
+
+	charsets   [4]CharSet
+	gl, gr     int
+	originMode bool
+	atPhantom  bool
+}
+
+// noSavedCursor is what restoring gives when nothing was saved: the cursor
+// home, and the pen, character sets and origin mode reset.
+var noSavedCursor = savedCursor{gr: 1}
