@@ -2410,10 +2410,10 @@ func TestRestoreCursorAfterResize(t *testing.T) {
 		want         []string
 		wantX, wantY int
 	}{
-		{"Shrunk Keeps Pending Wrap", "abcdefgh\x1b7\x1b[3;1H", 5, 2, []string{"abcde", "Z    "}, 1, 1},
-		{"Grown Keeps Pending Wrap", "abcdefgh\x1b7\x1b[3;1H", 10, 2, []string{"abcdefgh  ", "Z         "}, 1, 1},
-		{"Wide Keeps Pending Wrap", "abcdef\u4e00\x1b7\x1b[3;1H", 8, 2, []string{"abcdef\u4e00", "Z       "}, 1, 1},
-		{"Same Width Keeps Pending Wrap", "abcdefgh\x1b7\x1b[3;1H", 8, 2, []string{"abcdefgh", "Z       "}, 1, 1},
+		{"Shrunk Stays After The Text", "abcdefgh\x1b7\r", 5, 2, []string{"abcde", "fghZ "}, 4, 1},
+		{"Grown Stays After The Text", "abcdefgh\x1b7\r", 10, 2, []string{"abcdefghZ ", "          "}, 9, 0},
+		{"Wide Keeps Pending Wrap", "abcdef\u4e00\x1b7\r", 8, 2, []string{"abcdef\u4e00", "Z       "}, 1, 1},
+		{"Same Width Keeps Pending Wrap", "abcdefgh\x1b7\r", 8, 2, []string{"abcdefgh", "Z       "}, 1, 1},
 		{"Clamps Row", "\x1b[4;2H\x1b7\x1b[1;1H", 8, 2, []string{"        ", " Z      "}, 2, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
