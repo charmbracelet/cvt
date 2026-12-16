@@ -1,6 +1,7 @@
 package cvt
 
 import (
+	"fmt"
 	"io"
 	"runtime/debug"
 
@@ -916,6 +917,42 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 	e.RegisterCsiHandler('m', func(params ansi.Params) bool {
 		// Select Graphic Rendition [ansi.SGR]
 		e.handleSgr(params)
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command('>', 0, 'm'), func(params ansi.Params) bool {
+		// Set Key Modifier Options [ansi.XTMODKEYS]
+		// Only modifyOtherKeys is supported, the other resources are ignored.
+		if len(params) == 0 {
+			// Without parameters all resources are reset.
+			e.modifyOtherKeys = 0
+			return true
+		}
+		if resource, _, _ := params.Param(0, -1); resource != 4 {
+			return true
+		}
+		// A missing value resets the level.
+		if level, _, _ := params.Param(1, 0); level <= 2 {
+			e.modifyOtherKeys = level
+		}
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command('>', 0, 'n'), func(params ansi.Params) bool {
+		// Disable Key Modifier Options, xterm's CSI > Ps n.
+		if resource, _, _ := params.Param(0, -1); resource == 4 {
+			e.modifyOtherKeys = 0
+		}
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command('?', 0, 'm'), func(params ansi.Params) bool {
+		// Query Key Modifier Options [ansi.XTQMODKEYS]
+		if resource, _, _ := params.Param(0, 0); resource != 4 {
+			return false
+		}
+		// [ansi.KeyModifierOptions] leaves out a level of 0.
+		_, _ = fmt.Fprintf(e.pw, "\x1b[>4;%dm", e.modifyOtherKeys)
 		return true
 	})
 
