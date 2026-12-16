@@ -2,6 +2,10 @@ package cvt
 
 import "github.com/charmbracelet/x/ansi"
 
+// modeAlternateScroll makes the mouse wheel send cursor keys on the alternate
+// screen when no mouse tracking mode is enabled.
+const modeAlternateScroll = ansi.DECMode(1007) // ?1007
+
 // resetModes resets all modes to their default values.
 func (e *Emulator) resetModes() {
 	e.modes = ansi.Modes{
@@ -20,6 +24,7 @@ func (e *Emulator) resetModes() {
 		ansi.ModeMouseAnyEvent:       ansi.ModeReset, // ?1003
 		ansi.ModeFocusEvent:          ansi.ModeReset, // ?1004
 		ansi.ModeMouseExtSgr:         ansi.ModeReset, // ?1006
+		modeAlternateScroll:          ansi.ModeReset, // ?1007
 		ansi.ModeAltScreen:           ansi.ModeReset, // ?1047
 		ansi.ModeSaveCursor:          ansi.ModeReset, // ?1048
 		ansi.ModeAltScreenSaveCursor: ansi.ModeReset, // ?1049
