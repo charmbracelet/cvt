@@ -2,6 +2,7 @@ package cvt
 
 import (
 	"io"
+	"runtime/debug"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -715,6 +716,26 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 			10, // Version 1.0
 			0,  // ROM Cartridge is always zero
 		))
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command('>', 0, 'q'), func(params ansi.Params) bool {
+		// Request Name and Version [ansi.XTVERSION]
+		if n, _, _ := params.Param(0, 0); n != 0 {
+			return false
+		}
+
+		name := "cvt"
+		if bi, ok := debug.ReadBuildInfo(); ok {
+			mods := append([]*debug.Module{&bi.Main}, bi.Deps...)
+			for _, m := range mods {
+				if m.Path == "charm.land/cvt" && m.Version != "" && m.Version != "(devel)" {
+					name += "(" + m.Version + ")"
+					break
+				}
+			}
+		}
+		_, _ = io.WriteString(e.pw, "\x1bP>|"+name+"\x1b\\")
 		return true
 	})
 
