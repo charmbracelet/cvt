@@ -1,6 +1,7 @@
 package cvt
 
 import (
+	"regexp"
 	"testing"
 	"time"
 
@@ -118,5 +119,17 @@ func TestSafeEmulatorScrollOffset(t *testing.T) {
 	se.SetScrollOffset(99)
 	if got := se.ScrollOffset(); got != se.ScrollbackLen() {
 		t.Fatalf("ScrollOffset() = %d, want %d", got, se.ScrollbackLen())
+	}
+}
+
+func TestSafeEmulatorSearch(t *testing.T) {
+	se := NewSafeEmulator(5, 3)
+	defer se.Close() //nolint:errcheck
+	_, _ = se.Write([]byte("abcdefg\r\nx"))
+
+	want := []Match{{Start: uv.Pos(1, 0), End: uv.Pos(0, 1)}}
+	got := se.Search(regexp.MustCompile(`bcdef`))
+	if len(got) != 1 || got[0] != want[0] {
+		t.Fatalf("expected %v, got %v", want, got)
 	}
 }
