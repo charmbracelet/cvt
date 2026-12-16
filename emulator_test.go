@@ -1,6 +1,7 @@
 package cvt
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1905,6 +1906,27 @@ func TestTabHugeCount(t *testing.T) {
 	}
 }
 
+// A count of 0 does what a count of 1 does, as in xterm.
+func TestZeroCount(t *testing.T) {
+	for _, final := range "@ABCDEFILMPSTXZabe" {
+		t.Run(string(final), func(t *testing.T) {
+			run := func(count string) ([]string, uv.Position) {
+				term := newTestTerminal(t, 12, 5)
+				for y := range 5 {
+					term.WriteString(string(rune('A'+y)) + "bcdefghijkl")
+				}
+				term.WriteString("\x1b[3;6H\x1b[" + count + string(final))
+				return termText(term), term.CursorPosition()
+			}
+			got, gotPos := run("0")
+			want, wantPos := run("1")
+			if !slices.Equal(got, want) || gotPos != wantPos {
+				t.Errorf("CSI 0 %c: got %q at %v, want %q at %v", final, got, gotPos, want, wantPos)
+			}
+		})
+	}
+}
+
 func TestAltScreenSizedWhenUsed(t *testing.T) {
 	e := NewEmulator(20, 5)
 	if w := e.scrs[1].Width(); w != 0 {
@@ -1944,6 +1966,23 @@ func BenchmarkNewEmulator(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		_ = NewEmulator(120, 40)
+	}
+}
+
+// countLogger counts the messages logged to it.
+type countLogger int
+
+func (l *countLogger) Printf(string, ...any) { *l++ }
+
+func TestStringTerminatorAlone(t *testing.T) {
+	for _, in := range []string{"\x1b]2;title\x1b\\", "\x1b\\"} {
+		var n countLogger
+		e := NewEmulator(10, 2)
+		e.SetLogger(&n)
+		_, _ = e.WriteString(in)
+		if n != 0 {
+			t.Errorf("%q logged %d messages, want none", in, n)
+		}
 	}
 }
 
