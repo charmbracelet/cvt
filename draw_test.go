@@ -61,6 +61,35 @@ func TestCursorHidden(t *testing.T) {
 	}
 }
 
+// TestCursorStyleCallback verifies that the host is told the style and blink
+// state that DECSCUSR sets.
+func TestCursorStyleCallback(t *testing.T) {
+	e := NewEmulator(20, 5)
+	var style CursorStyle
+	var blink bool
+	e.SetCallbacks(Callbacks{CursorStyle: func(s CursorStyle, b bool) {
+		style, blink = s, b
+	}})
+
+	for _, tt := range []struct {
+		seq   string
+		style CursorStyle
+		blink bool
+	}{
+		{"\x1b[6 q", CursorBar, false},
+		{"\x1b[3 q", CursorUnderline, true},
+		{"\x1b[2 q", CursorBlock, false},
+		{"\x1b[0 q", CursorBlock, true},
+	} {
+		if _, err := e.WriteString(tt.seq); err != nil {
+			t.Fatal(err)
+		}
+		if style != tt.style || blink != tt.blink {
+			t.Fatalf("%q: got style=%v blink=%v, want style=%v blink=%v", tt.seq, style, blink, tt.style, tt.blink)
+		}
+	}
+}
+
 // TestCursorStyle verifies the cursor style and blink state track DECSCUSR
 // sequences.
 func TestCursorStyle(t *testing.T) {
