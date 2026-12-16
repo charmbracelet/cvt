@@ -7,6 +7,7 @@ import (
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // testLogger wraps a testing.TB to implement the Logger interface.
@@ -1971,6 +1972,45 @@ func TestAltScreenKeepsMarginsWhenReentered(t *testing.T) {
 	want := uv.Rect(0, 2, 20, 6)
 	if got := e.scr.ScrollRegion(); got != want {
 		t.Fatalf("alt screen margins %v, want %v", got, want)
+	}
+}
+
+func TestGraphemeClusteringMode(t *testing.T) {
+	e := newTestTerminal(t, 20, 5)
+	for _, seq := range []string{"", "\x1b[?2027l"} {
+		e.WriteString(seq)
+		if got := e.WidthMethod(); got != ansi.GraphemeWidth {
+			t.Fatalf("width method %v after %q, want grapheme", got, seq)
+		}
+
+		done := make(chan string, 1)
+		go func() { done <- readInputs(t, e, 11) }()
+		e.WriteString("\x1b[?2027$p")
+		if got, want := <-done, "\x1b[?2027;3$y"; got != want {
+			t.Fatalf("DECRQM reply after %q is %q, want %q", seq, got, want)
+		}
+	}
+}
+
+func TestGraphemeClusterWidth(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{"ZWJ sequence", "\U0001F468\u200D\U0001F469\u200D\U0001F467"},
+		{"flag", "\U0001F1FA\U0001F1F8"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newTestTerminal(t, 20, 5)
+			e.WriteString(tt.input + "x")
+			if c := e.CellAt(0, 0); c.Content != tt.input || c.Width != 2 {
+				t.Fatalf("cell %q width %d, want %q width 2", c.Content, c.Width, tt.input)
+			}
+			if got := e.CellAt(2, 0).Content; got != "x" {
+				t.Fatalf("cell after cluster %q, want x", got)
+			}
+		})
 	}
 }
 

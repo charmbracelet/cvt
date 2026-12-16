@@ -173,10 +173,7 @@ func (e *Emulator) SetCell(x, y int, c *uv.Cell) {
 
 // WidthMethod returns the width method used by the terminal.
 func (e *Emulator) WidthMethod() uv.WidthMethod {
-	if e.isModeSet(ansi.ModeUnicodeCore) {
-		return ansi.GraphemeWidth
-	}
-	return ansi.WcWidth
+	return ansi.GraphemeWidth
 }
 
 // Draw implements the [uv.Drawable] interface.
