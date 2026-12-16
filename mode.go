@@ -32,8 +32,9 @@ func (e *Emulator) resetModes() {
 		ansi.ModeAltScreenSaveCursor: ansi.ModeReset, // ?1049
 		ansi.ModeBracketedPaste:      ansi.ModeReset, // ?2004
 		// Grapheme clustering cannot be turned off.
-		ansi.ModeUnicodeCore: ansi.ModePermanentlySet, // ?2027
-		ansi.ModeLightDark:   ansi.ModeReset,          // ?2031
+		ansi.ModeUnicodeCore:        ansi.ModePermanentlySet, // ?2027
+		ansi.ModeLightDark:          ansi.ModeReset,          // ?2031
+		ansi.ModeSynchronizedOutput: ansi.ModeReset,          // ?2026
 	}
 
 	// Set mode effects.

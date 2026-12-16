@@ -107,6 +107,13 @@ func (e *Emulator) setMode(mode ansi.Mode, setting ansi.ModeSetting) {
 			e.saveCursor()
 		}
 		e.setAltScreenMode(setting.IsSet())
+	case ansi.ModeSynchronizedOutput:
+		if !setting.IsSet() {
+			e.endSync()
+		} else if e.view() == e.scr {
+			// Setting it again keeps the frame that is held back.
+			e.beginSync()
+		}
 	case ansi.ModeInBandResize:
 		if setting.IsSet() {
 			_, _ = io.WriteString(e.pw, e.inBandResize())

@@ -65,7 +65,7 @@ type ImagePlacement struct {
 // the same Z are in the order they were transmitted in. The main and the
 // alternate screen have their own images.
 func (e *Emulator) Images() []ImagePlacement {
-	ps := slices.Clone(e.scr.gfx.placements)
+	ps := slices.Clone(e.view().gfx.placements)
 	slices.SortStableFunc(ps, func(a, b *placement) int {
 		return cmp.Or(cmp.Compare(a.z, b.z), cmp.Compare(a.img.seq, b.img.seq))
 	})

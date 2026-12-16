@@ -27,6 +27,10 @@ func (e *Emulator) handleRequestMode(params ansi.Params, isAnsi bool) {
 	}
 
 	setting := e.modes[mode]
+	if mode == ansi.ModeSynchronizedOutput && e.view() == e.scr {
+		// A resize or the timeout ended it without resetting it.
+		setting = ansi.ModeReset
+	}
 	_, _ = io.WriteString(e.pw, ansi.ReportMode(mode, setting))
 }
 
