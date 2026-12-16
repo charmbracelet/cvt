@@ -825,6 +825,8 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		case 6: // Extended Cursor Position Report [ansi.DECXCPR]
 			x, y := e.scr.CursorPosition()
 			_, _ = io.WriteString(e.pw, ansi.ExtendedCursorPositionReport(y+1, x+1, 0)) // We don't support page numbers //nolint:errcheck
+		case 996: // Light/Dark Color Scheme Report [ansi.LightDarkReport]
+			_, _ = io.WriteString(e.pw, ansi.LightDarkReport(e.isBackgroundDark()))
 		default:
 			return false
 		}

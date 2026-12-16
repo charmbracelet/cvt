@@ -37,6 +37,9 @@ type Emulator struct {
 	// terminal default colors.
 	defaultFg, defaultBg, defaultCur color.Color
 	fgColor, bgColor, curColor       color.Color
+	// lightBg is whether the effective background was light when it was last
+	// updated, to tell when it flips for [ansi.ModeLightDark].
+	lightBg bool
 
 	// Terminal modes.
 	modes ansi.Modes
@@ -431,6 +434,7 @@ func (e *Emulator) SetBackgroundColor(c color.Color) {
 	if e.cb.BackgroundColor != nil {
 		e.cb.BackgroundColor(c)
 	}
+	e.updateColorScheme()
 }
 
 // SetDefaultBackgroundColor sets the terminal's default background color.
@@ -439,6 +443,22 @@ func (e *Emulator) SetDefaultBackgroundColor(c color.Color) {
 		c = color.Black
 	}
 	e.defaultBg = c
+	e.updateColorScheme()
+}
+
+// isBackgroundDark returns whether the effective background color is dark.
+func (e *Emulator) isBackgroundDark() bool {
+	return color.GrayModel.Convert(e.BackgroundColor()).(color.Gray).Y < 128
+}
+
+// updateColorScheme sends a color scheme report if [ansi.ModeLightDark] is set
+// and the effective background flipped between dark and light.
+func (e *Emulator) updateColorScheme() {
+	light := !e.isBackgroundDark()
+	if light != e.lightBg && e.isModeSet(ansi.ModeLightDark) {
+		_, _ = io.WriteString(e.pw, ansi.LightDarkReport(!light))
+	}
+	e.lightBg = light
 }
 
 // CursorColor returns the terminal's cursor color. This returns nil if the
