@@ -54,3 +54,186 @@ func TestSendKeyModifiedIgnoresCursorMode(t *testing.T) {
 		t.Fatalf("expected %q, got %q", "\x1b[1;5D", got)
 	}
 }
+
+// TestSendKeyNoEncoding verifies keys without an encoding send nothing.
+func TestSendKeyNoEncoding(t *testing.T) {
+	for _, k := range []uv.KeyPressEvent{
+		{Code: KeyCapsLock},
+		{Code: KeyMediaPlay},
+		{Code: KeyF13},
+		{Code: KeyLeftShift, Mod: ModShift},
+		{Code: '1', Mod: ModCtrl | ModAlt},
+	} {
+		e := newTestTerminal(t, 20, 5)
+		go func() {
+			e.SendKey(k)
+			e.SendKey(uv.KeyPressEvent{Code: 'x', Text: "x"})
+		}()
+		if got := readInputs(t, e, 1); got != "x" {
+			t.Errorf("%v: got %q, want nothing before %q", k, got, "x")
+		}
+		_ = e.Close()
+	}
+}
+
+func TestSendKeyModes(t *testing.T) {
+	const (
+		appCursor = "\x1b[?1h"
+		appKeypad = "\x1b="
+		newLine   = "\x1b[20h"
+	)
+	tests := []struct {
+		name  string
+		setup string
+		key   uv.KeyPressEvent
+		want  string
+	}{
+		{"home", "", uv.KeyPressEvent{Code: KeyHome}, "\x1b[H"},
+		{"home decckm", appCursor, uv.KeyPressEvent{Code: KeyHome}, "\x1bOH"},
+		{"end", "", uv.KeyPressEvent{Code: KeyEnd}, "\x1b[F"},
+		{"end decckm", appCursor, uv.KeyPressEvent{Code: KeyEnd}, "\x1bOF"},
+		{"begin", "", uv.KeyPressEvent{Code: KeyBegin}, "\x1b[E"},
+		{"begin decckm", appCursor, uv.KeyPressEvent{Code: KeyBegin}, "\x1bOE"},
+		{"alt+home decckm", appCursor, uv.KeyPressEvent{Code: KeyHome, Mod: ModAlt}, "\x1b[1;3H"},
+		{"shift+end", "", uv.KeyPressEvent{Code: KeyEnd, Mod: ModShift}, "\x1b[1;2F"},
+		{"ctrl+end decckm", appCursor, uv.KeyPressEvent{Code: KeyEnd, Mod: ModCtrl}, "\x1b[1;5F"},
+		{"shift+begin", "", uv.KeyPressEvent{Code: KeyBegin, Mod: ModShift}, "\x1b[1;2E"},
+		{"ctrl+begin decckm", appCursor, uv.KeyPressEvent{Code: KeyBegin, Mod: ModCtrl}, "\x1b[1;5E"},
+		{"up decckm", appCursor, uv.KeyPressEvent{Code: KeyUp}, "\x1bOA"},
+		{"insert decckm", appCursor, uv.KeyPressEvent{Code: KeyInsert}, "\x1b[2~"},
+
+		{"kp up", "", uv.KeyPressEvent{Code: KeyKpUp}, "\x1b[A"},
+		{"kp up decckm", appCursor, uv.KeyPressEvent{Code: KeyKpUp}, "\x1bOA"},
+		{"kp up deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKpUp}, "\x1b[A"},
+		{"kp down", "", uv.KeyPressEvent{Code: KeyKpDown}, "\x1b[B"},
+		{"kp right", "", uv.KeyPressEvent{Code: KeyKpRight}, "\x1b[C"},
+		{"kp left", "", uv.KeyPressEvent{Code: KeyKpLeft}, "\x1b[D"},
+		{"kp home", "", uv.KeyPressEvent{Code: KeyKpHome}, "\x1b[H"},
+		{"kp home decckm", appCursor, uv.KeyPressEvent{Code: KeyKpHome}, "\x1bOH"},
+		{"kp end", "", uv.KeyPressEvent{Code: KeyKpEnd}, "\x1b[F"},
+		{"kp end decckm", appCursor, uv.KeyPressEvent{Code: KeyKpEnd}, "\x1bOF"},
+		{"kp begin", "", uv.KeyPressEvent{Code: KeyKpBegin}, "\x1b[E"},
+		{"kp begin decckm", appCursor, uv.KeyPressEvent{Code: KeyKpBegin}, "\x1bOE"},
+		{"kp insert", "", uv.KeyPressEvent{Code: KeyKpInsert}, "\x1b[2~"},
+		{"kp delete", "", uv.KeyPressEvent{Code: KeyKpDelete}, "\x1b[3~"},
+		{"kp pgup", "", uv.KeyPressEvent{Code: KeyKpPgUp}, "\x1b[5~"},
+		{"kp pgdown", "", uv.KeyPressEvent{Code: KeyKpPgDown}, "\x1b[6~"},
+		{"ctrl+kp left", "", uv.KeyPressEvent{Code: KeyKpLeft, Mod: ModCtrl}, "\x1b[1;5D"},
+		{"shift+kp home", "", uv.KeyPressEvent{Code: KeyKpHome, Mod: ModShift}, "\x1b[1;2H"},
+		{"alt+kp delete", "", uv.KeyPressEvent{Code: KeyKpDelete, Mod: ModAlt}, "\x1b[3;3~"},
+
+		{"kp0", "", uv.KeyPressEvent{Code: KeyKp0}, "0"},
+		{"kp0 deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKp0}, "\x1bOp"},
+		{"kp1", "", uv.KeyPressEvent{Code: KeyKp1}, "1"},
+		{"kp1 deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKp1}, "\x1bOq"},
+		{"kp2", "", uv.KeyPressEvent{Code: KeyKp2}, "2"},
+		{"kp2 deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKp2}, "\x1bOr"},
+		{"kp3", "", uv.KeyPressEvent{Code: KeyKp3}, "3"},
+		{"kp3 deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKp3}, "\x1bOs"},
+		{"kp4", "", uv.KeyPressEvent{Code: KeyKp4}, "4"},
+		{"kp4 deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKp4}, "\x1bOt"},
+		{"kp5", "", uv.KeyPressEvent{Code: KeyKp5}, "5"},
+		{"kp5 deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKp5}, "\x1bOu"},
+		{"kp6", "", uv.KeyPressEvent{Code: KeyKp6}, "6"},
+		{"kp6 deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKp6}, "\x1bOv"},
+		{"kp7", "", uv.KeyPressEvent{Code: KeyKp7}, "7"},
+		{"kp7 deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKp7}, "\x1bOw"},
+		{"kp8", "", uv.KeyPressEvent{Code: KeyKp8}, "8"},
+		{"kp8 deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKp8}, "\x1bOx"},
+		{"kp9", "", uv.KeyPressEvent{Code: KeyKp9}, "9"},
+		{"kp9 deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKp9}, "\x1bOy"},
+		{"kp enter", "", uv.KeyPressEvent{Code: KeyKpEnter}, "\r"},
+		{"kp enter deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKpEnter}, "\x1bOM"},
+		{"kp enter lnm", newLine, uv.KeyPressEvent{Code: KeyKpEnter}, "\r\n"},
+		{"kp enter lnm deckpam", newLine + appKeypad, uv.KeyPressEvent{Code: KeyKpEnter}, "\x1bOM"},
+		{"ctrl+kp enter", "", uv.KeyPressEvent{Code: KeyKpEnter, Mod: ModCtrl}, "\r"},
+		{"alt+kp enter", "", uv.KeyPressEvent{Code: KeyKpEnter, Mod: ModAlt}, "\x1b\r"},
+		{"kp equal", "", uv.KeyPressEvent{Code: KeyKpEqual}, "="},
+		{"kp equal deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKpEqual}, "\x1bOX"},
+		{"kp multiply", "", uv.KeyPressEvent{Code: KeyKpMultiply}, "*"},
+		{"kp multiply deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKpMultiply}, "\x1bOj"},
+		{"kp plus", "", uv.KeyPressEvent{Code: KeyKpPlus}, "+"},
+		{"kp plus deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKpPlus}, "\x1bOk"},
+		{"kp comma", "", uv.KeyPressEvent{Code: KeyKpComma}, ","},
+		{"kp comma deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKpComma}, "\x1bOl"},
+		{"kp minus", "", uv.KeyPressEvent{Code: KeyKpMinus}, "-"},
+		{"kp minus deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKpMinus}, "\x1bOm"},
+		{"kp decimal", "", uv.KeyPressEvent{Code: KeyKpDecimal}, "."},
+		{"kp decimal deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKpDecimal}, "\x1bOn"},
+		{"kp divide", "", uv.KeyPressEvent{Code: KeyKpDivide}, "/"},
+		{"kp divide deckpam", appKeypad, uv.KeyPressEvent{Code: KeyKpDivide}, "\x1bOo"},
+		{"kp divide after deckpnm", appKeypad + "\x1b>", uv.KeyPressEvent{Code: KeyKpDivide}, "/"},
+
+		{"enter", "", uv.KeyPressEvent{Code: KeyEnter}, "\r"},
+		{"enter lnm", newLine, uv.KeyPressEvent{Code: KeyEnter}, "\r\n"},
+		{"enter after lnm reset", newLine + "\x1b[20l", uv.KeyPressEvent{Code: KeyEnter}, "\r"},
+		{"alt+enter lnm", newLine, uv.KeyPressEvent{Code: KeyEnter, Mod: ModAlt}, "\x1b\r\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newTestTerminal(t, 20, 5)
+			if _, err := e.WriteString(tt.setup); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan string, 1)
+			go func() { done <- readInputs(t, e, len(tt.want)) }()
+			e.SendKey(tt.key)
+			if got := <-done; got != tt.want {
+				t.Fatalf("expected %q, got %q", tt.want, got)
+			}
+		})
+	}
+}
+
+func TestSendKeyControl(t *testing.T) {
+	tests := []struct {
+		name string
+		code rune
+		want string
+	}{
+		{"ctrl+space", ' ', "\x00"},
+		{"ctrl+@", '@', "\x00"},
+		{"ctrl+2", '2', "\x00"},
+		{"ctrl+a", 'a', "\x01"},
+		{"ctrl+A", 'A', "\x01"},
+		{"ctrl+m", 'm', "\r"},
+		{"ctrl+z", 'z', "\x1a"},
+		{"ctrl+Z", 'Z', "\x1a"},
+		{"ctrl+[", '[', "\x1b"},
+		{"ctrl+3", '3', "\x1b"},
+		{"ctrl+\\", '\\', "\x1c"},
+		{"ctrl+4", '4', "\x1c"},
+		{"ctrl+]", ']', "\x1d"},
+		{"ctrl+5", '5', "\x1d"},
+		{"ctrl+^", '^', "\x1e"},
+		{"ctrl+6", '6', "\x1e"},
+		{"ctrl+~", '~', "\x1e"},
+		{"ctrl+_", '_', "\x1f"},
+		{"ctrl+/", '/', "\x1f"},
+		{"ctrl+7", '7', "\x1f"},
+		{"ctrl+?", '?', "\x7f"},
+		{"ctrl+8", '8', "\x7f"},
+	}
+	for _, tt := range tests {
+		for _, mod := range []struct {
+			name string
+			mod  KeyMod
+			pre  string
+		}{
+			{"", ModCtrl, ""},
+			{"shift+", ModCtrl | ModShift, ""},
+			{"alt+", ModCtrl | ModAlt, "\x1b"},
+		} {
+			t.Run(mod.name+tt.name, func(t *testing.T) {
+				e := newTestTerminal(t, 20, 5)
+				want := mod.pre + tt.want
+				done := make(chan string, 1)
+				go func() { done <- readInputs(t, e, len(want)) }()
+				e.SendKey(uv.KeyPressEvent{Code: tt.code, Mod: mod.mod})
+				if got := <-done; got != want {
+					t.Fatalf("expected %q, got %q", want, got)
+				}
+			})
+		}
+	}
+}
