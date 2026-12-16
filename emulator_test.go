@@ -1,6 +1,7 @@
 package cvt
 
 import (
+	"image/color"
 	"slices"
 	"strings"
 	"testing"
@@ -2002,6 +2003,165 @@ var cases = []struct {
 		want: []string{"          ", "          ", "  Z       "},
 		pos:  uv.Pos(3, 2),
 	},
+
+	// Soft Terminal Reset (DECSTR)
+	{
+		name: "DECSTR Keeps Screen And Cursor",
+		w:    6, h: 3,
+		input: []string{
+			"abc\x1b[2;4Hdef",
+			"\x1b[!p",
+		},
+		want: []string{"abc   ", "   def", "      "},
+		pos:  uv.Pos(5, 1),
+	},
+	{
+		name: "DECSTR Resets Origin Mode",
+		w:    6, h: 4,
+		input: []string{
+			"\x1b[?6h",
+			"\x1b[!p",
+			"\x1b[3;4r", // would home the cursor to the third line if DECOM were set
+			"\x1b[1;1HX",
+		},
+		want: []string{"X     ", "      ", "      ", "      "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "DECSTR Sets Autowrap",
+		w:    4, h: 2,
+		input: []string{
+			"\x1b[?7l",
+			"\x1b[!p",
+			"abcdef",
+		},
+		want: []string{"abcd", "ef  "},
+		pos:  uv.Pos(2, 1),
+	},
+	{
+		name: "DECSTR Resets Top And Bottom Margins",
+		w:    3, h: 4,
+		input: []string{
+			"\x1b[1;2r",
+			"\x1b[!p",
+			"\x1b[4;1H",
+			"a\r\nb",
+		},
+		want: []string{"   ", "   ", "a  ", "b  "},
+		pos:  uv.Pos(1, 3),
+	},
+	{
+		name: "DECSTR Resets Left And Right Margins",
+		w:    8, h: 2,
+		input: []string{
+			"\x1b[?69h\x1b[3;6s",
+			"\x1b[!p",
+			"\x1b[1;5H\rX",
+		},
+		want: []string{"X       ", "        "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "DECSTR Resets G0 And G1",
+		w:    4, h: 1,
+		input: []string{
+			"\x1b(0\x1b)0\x0e",
+			"\x1b[!p",
+			"q",
+		},
+		want: []string{"q   "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "DECSTR Resets G2 And GL",
+		w:    4, h: 1,
+		input: []string{
+			"\x1b*0\x1bn",
+			"\x1b[!p",
+			"q",
+		},
+		want: []string{"q   "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "DECSTR Clears Single Shift",
+		w:    4, h: 1,
+		input: []string{
+			"\x1b*0\x8e",
+			"\x1b[!p",
+			"q",
+		},
+		want: []string{"q   "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "DECSTR Resets Saved Cursor Position",
+		w:    6, h: 3,
+		input: []string{
+			"\x1b[2;4H\x1b7",
+			"\x1b[!p",
+			"\x1b[3;6H\x1b8",
+			"X",
+		},
+		want: []string{"X     ", "      ", "      "},
+		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "DECSTR Keeps Tab Stops",
+		w:    16, h: 1,
+		input: []string{
+			"\x1b[3g\x1b[1;5H\x1bH",
+			"\x1b[!p",
+			"\x1b[1G\tX",
+		},
+		want: []string{"    X           "},
+		pos:  uv.Pos(5, 0),
+	},
+
+	// Screen Alignment Display (DECALN)
+	{
+		name: "DECALN Fills Screen",
+		w:    4, h: 2,
+		input: []string{
+			"ab\x1b[2;3H",
+			"\x1b#8",
+		},
+		want: []string{"EEEE", "EEEE"},
+		pos:  uv.Pos(0, 0),
+	},
+	{
+		name: "DECALN Resets Top And Bottom Margins",
+		w:    4, h: 3,
+		input: []string{
+			"\x1b[1;2r",
+			"\x1b#8",
+			"\x1b[3;1H\nz",
+		},
+		want: []string{"EEEE", "EEEE", "z   "},
+		pos:  uv.Pos(1, 2),
+	},
+	{
+		name: "DECALN Resets Left And Right Margins",
+		w:    6, h: 2,
+		input: []string{
+			"\x1b[?69h\x1b[2;4s",
+			"\x1b#8",
+			"abcdef",
+		},
+		want: []string{"abcdef", "EEEEEE"},
+		pos:  uv.Pos(5, 0),
+	},
+	{
+		name: "DECALN Resets Pending Wrap",
+		w:    3, h: 2,
+		input: []string{
+			"abc",
+			"\x1b#8",
+			"x",
+		},
+		want: []string{"xEE", "EEE"},
+		pos:  uv.Pos(1, 0),
+	},
 }
 
 // TestTerminal tests the terminal.
@@ -2268,6 +2428,113 @@ func TestRestoreCursorAfterResize(t *testing.T) {
 				t.Errorf("position %v, want %d,%d", got, tc.wantX, tc.wantY)
 			}
 		})
+	}
+}
+
+func TestSoftResetModes(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		mode  ansi.Mode
+		want  ansi.ModeSetting
+	}{
+		{"DECTCEM", "\x1b[?25l", ansi.ModeTextCursorEnable, ansi.ModeSet},
+		{"IRM", "\x1b[4h", ansi.ModeInsertReplace, ansi.ModeReset},
+		{"DECOM", "\x1b[?6h", ansi.ModeOrigin, ansi.ModeReset},
+		{"DECAWM", "\x1b[?7l", ansi.ModeAutoWrap, ansi.ModeSet},
+		{"DECCKM", "\x1b[?1h", ansi.ModeCursorKeys, ansi.ModeReset},
+		{"DECKPNM", "\x1b=", ansi.ModeNumericKeypad, ansi.ModeReset},
+		{"DECLRMM", "\x1b[?69h", ansi.ModeLeftRightMargin, ansi.ModeReset},
+		{"LNM Kept", "\x1b[20h", ansi.ModeLineFeedNewLine, ansi.ModeSet},
+		{"Mouse Kept", "\x1b[?1000h\x1b[?1006h", ansi.ModeMouseNormal, ansi.ModeSet},
+		{"Mouse Format Kept", "\x1b[?1000h\x1b[?1006h", ansi.ModeMouseExtSgr, ansi.ModeSet},
+		{"Focus Events Kept", "\x1b[?1004h", ansi.ModeFocusEvent, ansi.ModeSet},
+		{"Bracketed Paste Kept", "\x1b[?2004h", ansi.ModeBracketedPaste, ansi.ModeSet},
+		{"Alt Screen Kept", "\x1b[?1049h", ansi.ModeAltScreenSaveCursor, ansi.ModeSet},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newTestTerminal(t, 10, 4)
+			e.WriteString(tt.input + "\x1b[!p")
+			if got := e.modes[tt.mode]; got != tt.want {
+				t.Errorf("mode %v is %v, want %v", tt.mode, got, tt.want)
+			}
+			if e.autoWrap != e.isModeSet(ansi.ModeAutoWrap) ||
+				e.originMode != e.isModeSet(ansi.ModeOrigin) ||
+				e.lineFeedNewLine != e.isModeSet(ansi.ModeLineFeedNewLine) {
+				t.Errorf("cached modes out of step: %v %v %v", e.autoWrap, e.originMode, e.lineFeedNewLine)
+			}
+		})
+	}
+}
+
+func TestSoftResetCursorVisibility(t *testing.T) {
+	e := newTestTerminal(t, 10, 4)
+	var got []bool
+	e.SetCallbacks(Callbacks{CursorVisibility: func(visible bool) { got = append(got, visible) }})
+	e.WriteString("\x1b[!p\x1b[?25l\x1b[!p\x1b[!p")
+	if want := []bool{false, true}; !slices.Equal(got, want) {
+		t.Errorf("visibility callbacks %v, want %v", got, want)
+	}
+	if e.CursorHidden() {
+		t.Error("cursor hidden after DECSTR")
+	}
+}
+
+func TestSoftResetStyle(t *testing.T) {
+	e := newTestTerminal(t, 10, 4)
+	e.WriteString("\x1b[1;31;44m\x1b7\x1b[!p")
+	if pen := e.scr.cursorPen(); !pen.Equal(&uv.Style{}) {
+		t.Errorf("pen %v after DECSTR, want default", pen)
+	}
+	e.WriteString("\x1b[1;31;44m\x1b8X")
+	if c := e.CellAt(0, 0); c.Content != "X" || !c.Style.Equal(&uv.Style{}) {
+		t.Errorf("cell %q with style %v after restoring the saved cursor, want default", c.Content, c.Style)
+	}
+}
+
+func TestSoftResetCursorStyle(t *testing.T) {
+	e := newTestTerminal(t, 10, 4)
+	e.WriteString("\x1b[4 q\x1b[!p")
+	if style, blink := e.CursorStyle(); style != CursorBlock || !blink {
+		t.Errorf("cursor style %v blink %v, want blinking block", style, blink)
+	}
+}
+
+// DECSTR leaves the screen, the alternate screen, the colors and the title as
+// they are.
+func TestSoftResetKeepsState(t *testing.T) {
+	e := newTestTerminal(t, 10, 4)
+	e.SetForegroundColor(color.White)
+	e.WriteString("\x1b]2;title\a\x1b[?1049hhello\x1b[!p")
+	if !e.IsAltScreen() {
+		t.Error("left the alternate screen")
+	}
+	if e.title != "title" {
+		t.Errorf("title %q, want %q", e.title, "title")
+	}
+	if e.ForegroundColor() != color.White {
+		t.Errorf("foreground color %v, want white", e.ForegroundColor())
+	}
+	if got := termText(e)[0]; got != "hello     " {
+		t.Errorf("first line %q, want %q", got, "hello     ")
+	}
+}
+
+func TestScreenAlignmentTestStyle(t *testing.T) {
+	e := newTestTerminal(t, 4, 2)
+	e.WriteString("\x1b[1;31;44m\x1b#8")
+	want := uv.Style{}
+	for y := range e.Height() {
+		for x := range e.Width() {
+			if c := e.CellAt(x, y); c.Content != "E" || !c.Style.Equal(&want) {
+				t.Fatalf("cell %d,%d is %q with style %v, want default E", x, y, c.Content, c.Style)
+			}
+		}
+	}
+	e.WriteString("X")
+	if c := e.CellAt(0, 0); c.Style.Equal(&want) {
+		t.Error("the pen was reset by DECALN")
 	}
 }
 
