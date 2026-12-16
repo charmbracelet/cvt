@@ -1986,9 +1986,6 @@ func TestStringTerminatorAlone(t *testing.T) {
 	}
 }
 
-// Cursor positioning sequences are relative to the margins in origin mode and
-// absolute otherwise. The margins are rows 3 to 6 and columns 4 to 8 of a 10x8
-// screen.
 func TestCursorPositionReportOriginMode(t *testing.T) {
 	const margins = "\x1b[3;6r\x1b[?69h\x1b[4;8s"
 	tests := []struct {
@@ -2011,6 +2008,9 @@ func TestCursorPositionReportOriginMode(t *testing.T) {
 	}
 }
 
+// Cursor positioning sequences are relative to the margins in origin mode and
+// absolute otherwise. The margins are rows 3 to 6 and columns 4 to 8 of a 10x8
+// screen.
 func TestCursorPositionOriginMode(t *testing.T) {
 	const (
 		rows    = "\x1b[3;6r"
