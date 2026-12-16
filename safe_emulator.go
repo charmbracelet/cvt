@@ -2,6 +2,7 @@ package cvt
 
 import (
 	"image/color"
+	"regexp"
 	"sync"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -71,6 +72,14 @@ func (se *SafeEmulator) Text(start, end uv.Position) string {
 	se.mu.RLock()
 	defer se.mu.RUnlock()
 	return se.Emulator.Text(start, end)
+}
+
+// Search returns the matches of re in a concurrency-safe manner.
+// See [Emulator.Search].
+func (se *SafeEmulator) Search(re *regexp.Regexp) []Match {
+	se.mu.RLock()
+	defer se.mu.RUnlock()
+	return se.Emulator.Search(re)
 }
 
 // cloneCell copies c, which may be nil.
