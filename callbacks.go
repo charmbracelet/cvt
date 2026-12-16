@@ -68,6 +68,20 @@ type Callbacks struct {
 	// ignored unless this callback is set.
 	ReadClipboard func(selection byte) ([]byte, bool)
 
+	// Notify callback. When set, this function is called when the terminal
+	// receives a desktop notification request, either through OSC 9 (empty
+	// title) or OSC 777 ; notify. The title and body come unchecked from the
+	// program, so a host should sanitize them before showing them.
+	Notify func(title, body string)
+
+	// Progress callback. When set, this function is called when the terminal
+	// receives a progress report through OSC 9 ; 4 (ConEmu, Windows Terminal).
+	// The state is 0 to remove the progress, 1 for normal, 2 for error, 3 for
+	// indeterminate, or 4 for warning. The progress is a percentage clamped to
+	// 0-100, or -1 when it is left out, which for a warning means keeping the
+	// last one.
+	Progress func(state, progress int)
+
 	// EnableMode callback. When set, this function is called when a mode is
 	// enabled.
 	EnableMode func(mode ansi.Mode)
