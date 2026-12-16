@@ -6,6 +6,7 @@ import "github.com/charmbracelet/x/ansi"
 func (e *Emulator) resetModes() {
 	e.modes = ansi.Modes{
 		// Recognized modes and their default values.
+		ansi.ModeInsertReplace:       ansi.ModeReset, // 4
 		ansi.ModeCursorKeys:          ansi.ModeReset, // ?1
 		ansi.ModeOrigin:              ansi.ModeReset, // ?6
 		ansi.ModeAutoWrap:            ansi.ModeSet,   // ?7
@@ -24,6 +25,8 @@ func (e *Emulator) resetModes() {
 		ansi.ModeSaveCursor:          ansi.ModeReset, // ?1048
 		ansi.ModeAltScreenSaveCursor: ansi.ModeReset, // ?1049
 		ansi.ModeBracketedPaste:      ansi.ModeReset, // ?2004
+		// Grapheme clustering cannot be turned off.
+		ansi.ModeUnicodeCore: ansi.ModePermanentlySet, // ?2027
 	}
 
 	// Set mode effects.
