@@ -35,6 +35,7 @@ func (e *Emulator) fullReset() {
 	e.charsets = [4]CharSet{}
 	clear(e.oscColors[:])
 	e.atPhantom = false
+	e.rectExtent = false
 	e.grapheme = e.grapheme[:0]
 	e.lastChar = 0
 }

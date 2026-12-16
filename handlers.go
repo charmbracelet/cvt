@@ -788,6 +788,7 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 			62, // VT220
 			1,  // 132 columns
 			22, // ANSI color
+			28, // Rectangular editing
 		}
 		if e.cb.WriteClipboard != nil {
 			attrs = append(attrs, 52) // Clipboard access
@@ -944,6 +945,42 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 	e.RegisterCsiHandler(ansi.Command('?', '$', 'p'), func(params ansi.Params) bool {
 		// Request Mode [ansi.DECRQM] - DEC
 		e.handleRequestMode(params, false)
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command(0, '$', 'r'), func(params ansi.Params) bool {
+		// Change Attributes in Rectangular Area [ansi.DECCARA]
+		e.changeRectAttrs(params, false)
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command(0, '$', 't'), func(params ansi.Params) bool {
+		// Reverse Attributes in Rectangular Area [ansi.DECRARA]
+		e.changeRectAttrs(params, true)
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command(0, '$', 'v'), func(params ansi.Params) bool {
+		// Copy Rectangular Area [ansi.DECCRA]
+		e.copyRect(params)
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command(0, '$', 'x'), func(params ansi.Params) bool {
+		// Fill Rectangular Area [ansi.DECFRA]
+		return e.fillRect(params)
+	})
+
+	e.RegisterCsiHandler(ansi.Command(0, '$', 'z'), func(params ansi.Params) bool {
+		// Erase Rectangular Area [ansi.DECERA]
+		e.scr.FillArea(e.scr.blankCell(), e.rectArea(params, 0))
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command(0, '*', 'x'), func(params ansi.Params) bool {
+		// Select Attribute Change Extent [ansi.DECSACE]
+		n, _, _ := params.Param(0, 0)
+		e.rectExtent = n == 2
 		return true
 	})
 

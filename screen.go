@@ -189,6 +189,19 @@ func (s *Screen) FillArea(c *uv.Cell, area uv.Rectangle) {
 	s.touchArea(area)
 }
 
+// copyArea copies the cells of the src area to the position dst, where the
+// two may overlap. A wide character cut by an edge of src is copied as a
+// blank, and one cut by an edge of the destination is blanked.
+func (s *Screen) copyArea(src uv.Rectangle, dst uv.Position) {
+	// Copying out of a clone gets overlapping areas right.
+	area := s.buf.CloneArea(src)
+	for y, line := range area.Lines {
+		for x := 0; x < len(line); x += max(line[x].Width, 1) {
+			s.SetCell(dst.X+x, dst.Y+y, &line[x])
+		}
+	}
+}
+
 // fillLines fills whole lines at once, which needs none of the fixups for
 // wide cells cut in half.
 func (s *Screen) fillLines(c *uv.Cell, area uv.Rectangle) {
