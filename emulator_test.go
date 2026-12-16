@@ -2014,6 +2014,30 @@ func TestGraphemeClusterWidth(t *testing.T) {
 	}
 }
 
+// TestAltScreenCursorStyle verifies that switching screens tells the host the
+// cursor style of the screen switched to, when it differs.
+func TestAltScreenCursorStyle(t *testing.T) {
+	e := NewEmulator(20, 10)
+	if _, err := e.WriteString("\x1b[5 q\x1b[?1049h\x1b[2 q"); err != nil {
+		t.Fatal(err)
+	}
+
+	type cursorStyle struct {
+		style CursorStyle
+		blink bool
+	}
+	var got []cursorStyle
+	e.SetCallbacks(Callbacks{CursorStyle: func(style CursorStyle, blink bool) {
+		got = append(got, cursorStyle{style, blink})
+	}})
+	if _, err := e.WriteString("\x1b[?1049l\x1b[?1049h"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []cursorStyle{{CursorBar, true}}; !slices.Equal(got, want) {
+		t.Fatalf("got callbacks %v, want %v", got, want)
+	}
+}
+
 // BenchmarkNewEmulator is what an emulator takes before anything is written.
 func BenchmarkNewEmulator(b *testing.B) {
 	b.ReportAllocs()
