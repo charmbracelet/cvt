@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"io"
 	"sync/atomic"
+	"time"
 	"unicode/utf8"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -27,6 +28,12 @@ type Emulator struct {
 	// Both main and alt screens and a pointer to the currently active screen.
 	scrs [2]Screen
 	scr  *Screen
+
+	// While synchronized output is on, the getters read syncScr, a copy of the
+	// screen taken when it was set, instead of the live screen. syncStart is
+	// when that was, and is zero when it is off.
+	syncScr   Screen
+	syncStart time.Time
 
 	// Character sets
 	charsets [4]CharSet
@@ -136,21 +143,66 @@ func (e *Emulator) SetCallbacks(cb Callbacks) {
 	e.scrs[1].cb = &e.cb
 }
 
+// SyncTimeout is how long synchronized output holds back the live screen. A
+// host that draws only after output should also draw SyncTimeout after the
+// last output, since a program can leave the mode set.
+const SyncTimeout = time.Second
+
+// view returns the screen the getters read: the copy taken when synchronized
+// output was set, for up to [SyncTimeout], and the live screen otherwise.
+//
+// It must not change the emulator, since [SafeEmulator] calls it with only a
+// read lock held.
+func (e *Emulator) view() *Screen {
+	if !e.syncStart.IsZero() && time.Since(e.syncStart) < SyncTimeout {
+		return &e.syncScr
+	}
+	return e.scr
+}
+
+// beginSync starts synchronized output by copying the visible screen and
+// cursor, reusing the copy's storage when the size is unchanged.
+func (e *Emulator) beginSync() {
+	s, snap := e.scr, &e.syncScr
+	if snap.buf == nil || snap.Bounds() != s.Bounds() {
+		snap.buf = uv.NewRenderBuffer(s.Width(), s.Height())
+	}
+	for y, line := range s.buf.Lines {
+		copy(snap.buf.Lines[y], line)
+	}
+	snap.cur = s.cur
+	e.syncStart = time.Now()
+}
+
 // Touched returns the touched lines in the current screen buffer.
+//
+// It always reads the live screen, also during synchronized output.
 func (e *Emulator) Touched() []*uv.LineData {
 	return e.scr.Touched()
 }
 
 // String returns a string representation of the underlying screen buffer.
 func (e *Emulator) String() string {
-	s := e.scr.buf.String()
+	s := e.view().buf.String()
 	return uv.TrimSpace(s)
 }
 
 // Render renders a snapshot of the terminal screen as a string with styles and
 // links encoded as ANSI escape codes.
+//
+// While synchronized output (DEC private mode 2026) is set, Render,
+// [Emulator.String], [Emulator.CellAt], [Emulator.Draw],
+// [Emulator.CursorPosition], [Emulator.CursorHidden] and
+// [Emulator.CursorStyle] show the screen as it was when the mode was set,
+// while writes keep updating the live screen. The live screen shows again once
+// the mode is reset, the emulator is resized or reset, or [SyncTimeout] has
+// passed since the mode was set. Switching to or from the alternate screen
+// does not end it: the screen shown stays the one that was visible when the
+// mode was set, so a frame that switches screens still appears all at once.
+// The size, [Emulator.IsAltScreen], the scrollback and the default colors are
+// always live.
 func (e *Emulator) Render() string {
-	return e.scr.buf.Render()
+	return e.view().buf.Render()
 }
 
 var _ uv.Screen = (*Emulator)(nil)
@@ -163,7 +215,7 @@ func (e *Emulator) Bounds() uv.Rectangle {
 // CellAt returns the current focused screen cell at the given x, y position.
 // It returns nil if the cell is out of bounds.
 func (e *Emulator) CellAt(x, y int) *uv.Cell {
-	return e.scr.CellAt(x, y)
+	return e.view().CellAt(x, y)
 }
 
 // SetCell sets the current focused screen cell at the given x, y position.
@@ -186,6 +238,7 @@ func (e *Emulator) WidthMethod() uv.WidthMethod {
 // every render pass and diff it themselves, so an incremental paint here
 // would make content vanish between writes.
 func (e *Emulator) Draw(scr uv.Screen, area uv.Rectangle) {
+	v := e.view()
 	bg := uv.EmptyCell
 	bg.Style.Bg = e.BackgroundColor()
 	screen.FillArea(scr, &bg, area)
@@ -195,7 +248,7 @@ func (e *Emulator) Draw(scr uv.Screen, area uv.Rectangle) {
 	for y := 0; y < e.Height(); y++ {
 		for x := 0; x < e.Width(); {
 			w := 1
-			if cell := e.CellAt(x, y); cell != nil {
+			if cell := v.CellAt(x, y); cell != nil {
 				c = *cell
 				if c.Width > 1 {
 					w = c.Width
@@ -225,7 +278,7 @@ func (e *Emulator) Width() int {
 
 // CursorPosition returns the terminal's cursor position.
 func (e *Emulator) CursorPosition() uv.Position {
-	x, y := e.scr.CursorPosition()
+	x, y := e.view().CursorPosition()
 	return uv.Pos(x, y)
 }
 
@@ -233,16 +286,18 @@ func (e *Emulator) CursorPosition() uv.Position {
 // TUIs hide the cursor constantly, and a host that renders the cursor on
 // top of this emulator must respect that or it will show a phantom cursor.
 func (e *Emulator) CursorHidden() bool {
-	return e.scr.cur.Hidden
+	return e.view().cur.Hidden
 }
 
 // CursorStyle returns the current cursor style and whether it is blinking.
 func (e *Emulator) CursorStyle() (style CursorStyle, blink bool) {
-	return e.scr.cur.Style, !e.scr.cur.Steady
+	cur := &e.view().cur
+	return cur.Style, !cur.Steady
 }
 
-// Resize resizes the terminal.
+// Resize resizes the terminal. It ends synchronized output.
 func (e *Emulator) Resize(width int, height int) {
+	e.syncStart = time.Time{}
 	x, y := e.scr.CursorPosition()
 	if e.atPhantom {
 		if x < width-1 {
