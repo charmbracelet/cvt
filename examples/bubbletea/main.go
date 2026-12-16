@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/cvt"
@@ -56,6 +57,16 @@ func newModel() (model, error) {
 		close(m.exited)
 	}()
 
+	draw := func() {
+		select {
+		case m.output <- struct{}{}:
+		default:
+		}
+	}
+	// A program can leave synchronized output set, so draw again once it
+	// times out.
+	redraw := time.AfterFunc(cvt.SyncTimeout, draw)
+
 	// The shell's output goes into the emulator.
 	go func() {
 		buf := make([]byte, 32*1024)
@@ -63,10 +74,8 @@ func newModel() (model, error) {
 			n, err := pty.Read(buf)
 			if n > 0 {
 				_, _ = m.term.Write(buf[:n])
-				select {
-				case m.output <- struct{}{}:
-				default:
-				}
+				draw()
+				redraw.Reset(cvt.SyncTimeout)
 			}
 			if err != nil {
 				return
