@@ -28,6 +28,11 @@ func TestSendKeyModified(t *testing.T) {
 		{"ctrl+alt+c", uv.KeyPressEvent{Code: 'c', Mod: ModCtrl | ModAlt}, "\x1b\x03"},
 		{"shift+tab", uv.KeyPressEvent{Code: KeyTab, Mod: ModShift}, "\x1b[Z"},
 		{"alt+kp8", uv.KeyPressEvent{Code: KeyKp8, Mod: ModAlt}, "\x1b8"},
+		{"numlock+enter", uv.KeyPressEvent{Code: KeyEnter, Mod: uv.ModNumLock}, "\r"},
+		{"scrolllock+tab", uv.KeyPressEvent{Code: KeyTab, Mod: uv.ModScrollLock}, "\t"},
+		{"capslock+a", uv.KeyPressEvent{Code: 'a', Text: "A", Mod: uv.ModCapsLock}, "A"},
+		{"capslock+ctrl+c", uv.KeyPressEvent{Code: 'c', Mod: ModCtrl | uv.ModCapsLock}, "\x03"},
+		{"numlock+alt+x", uv.KeyPressEvent{Code: 'x', Text: "x", Mod: ModAlt | uv.ModNumLock}, "\x1bx"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -38,6 +38,9 @@ func (e *Emulator) keySequence(k uv.KeyEvent) string {
 	// TODO: Support Kitty, CSI u, and XTerm modifyOtherKeys.
 	switch key := k.(type) {
 	case KeyPressEvent:
+		// Lock modifiers don't change what a key sends.
+		key.Mod &^= uv.ModCapsLock | uv.ModNumLock | uv.ModScrollLock
+
 		if c, ok := keypadNavKeys[key.Code]; ok {
 			key.Code = c
 		} else if key.Code == KeyKpEnter && !akk {
