@@ -27,6 +27,8 @@ func TestAlternateScroll(t *testing.T) {
 		{"wheel down", on, down, "\x1b[B"},
 		{"wheel up with DECCKM", on + "\x1b[?1h", up, "\x1bOA"},
 		{"wheel down with DECCKM", on + "\x1b[?1h", down, "\x1bOB"},
+		{"kitty keyboard", on + "\x1b[>1u", up, "\x1b[A"},
+		{"kitty key releases", on + "\x1b[>3u", up, "\x1b[A\x1b[1;1:3A"},
 		{"wheel left", on, uv.MouseWheelEvent{Button: MouseWheelLeft}, ""},
 		{"wheel right", on, uv.MouseWheelEvent{Button: MouseWheelRight}, ""},
 		{"click", on, uv.MouseClickEvent{Button: MouseLeft}, ""},

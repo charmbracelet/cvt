@@ -217,6 +217,7 @@ func (e *Emulator) registerDefaultHandlers() {
 	e.registerDefaultEscHandlers()
 	e.registerDefaultOscHandlers()
 	e.RegisterApcHandler(e.handleGraphics)
+	e.registerKittyKeyboardHandlers()
 }
 
 // registerDefaultDcsHandlers registers the default device control string

@@ -32,6 +32,10 @@ type Screen struct {
 	used []int
 	// gfx holds the images of the screen.
 	gfx graphics
+	// kittyFlags and kittyStack are the kitty keyboard protocol flags in
+	// effect and the flags saved by pushing, oldest first.
+	kittyFlags int
+	kittyStack []int
 }
 
 // NewScreen creates a new screen.
@@ -55,6 +59,7 @@ func (s *Screen) Reset() {
 	s.saved = Cursor{}
 	s.scroll = s.buf.Bounds()
 	s.gfx = graphics{}
+	s.kittyFlags, s.kittyStack = 0, s.kittyStack[:0]
 }
 
 // Bounds returns the bounds of the screen.
