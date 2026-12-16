@@ -345,26 +345,31 @@ func (s *Screen) HideCursor() {
 }
 
 // InsertCell inserts n blank characters at the cursor position pushing out
-// cells to the right and out of the screen.
+// cells to the right and out of the screen. This has no effect if the cursor
+// is outside the left and right margins.
 func (s *Screen) InsertCell(n int) {
 	if n <= 0 {
 		return
 	}
 
 	x, y := s.cur.X, s.cur.Y
-	s.buf.InsertCellArea(x, y, n, s.blankCell(), s.scroll)
+	// The top and bottom margins don't apply.
+	area := uv.Rect(s.scroll.Min.X, y, s.scroll.Dx(), 1)
+	s.buf.InsertCellArea(x, y, n, s.blankCell(), area)
 	s.markUsed(y, s.buf.Width())
 }
 
 // DeleteCell deletes n cells at the cursor position moving cells to the left.
-// This has no effect if the cursor is outside the scroll region.
+// This has no effect if the cursor is outside the left and right margins.
 func (s *Screen) DeleteCell(n int) {
 	if n <= 0 {
 		return
 	}
 
 	x, y := s.cur.X, s.cur.Y
-	s.buf.DeleteCellArea(x, y, n, s.blankCell(), s.scroll)
+	// The top and bottom margins don't apply.
+	area := uv.Rect(s.scroll.Min.X, y, s.scroll.Dx(), 1)
+	s.buf.DeleteCellArea(x, y, n, s.blankCell(), area)
 	s.markUsed(y, s.buf.Width())
 }
 

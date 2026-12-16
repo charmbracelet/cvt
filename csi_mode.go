@@ -80,6 +80,13 @@ func (e *Emulator) setMode(mode ansi.Mode, setting ansi.ModeSetting) {
 	switch mode {
 	case ansi.ModeTextCursorEnable:
 		e.scr.setCursorHidden(!setting.IsSet())
+	case ansi.ModeLeftRightMargin:
+		if !setting.IsSet() {
+			// The left and right margins only apply while the mode is set.
+			for i := range e.scrs {
+				e.scrs[i].setHorizontalMargins(0, e.scrs[i].Width())
+			}
+		}
 	case ansi.ModeAltScreen:
 		e.setAltScreenMode(setting.IsSet())
 	case ansi.ModeSaveCursor:
