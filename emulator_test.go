@@ -25,6 +25,10 @@ func newTestTerminal(t testing.TB, width, height int) *Emulator {
 	return term
 }
 
+// rectData is the text the rectangular area cases start from, with the cursor
+// back at the top left corner.
+const rectData = "abcdefgh\r\nijklmnop\r\nqrstuvwx\r\nyz012345\r\nABCDEFGH\r\nIJKLMNOP\r\nQRSTUVWX\r\nYZ6789!@\x1b[H"
+
 var cases = []struct {
 	name  string
 	w, h  int
@@ -1788,6 +1792,400 @@ var cases = []struct {
 		},
 		want: []string{"                       "},
 		pos:  uv.Pos(22, 0),
+	},
+	// Copy Rectangular Area [ansi.DECCRA]
+	{
+		name: "DECCRA Non Overlapping",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[2;2;4;4;1;5;5;1$v"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDjklH", "IJKLrstP", "QRSTz01X", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECCRA Overlapping Down Right",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[2;2;4;4;1;3;3;1$v"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrjklvwx", "yzrst345",
+			"ABz01FGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECCRA Overlapping Up Left",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[3;3;5;5;1;2;2;1$v"},
+		want: []string{
+			"abcdefgh", "istumnop", "q012uvwx", "yCDE2345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECCRA Overlapping Same Line Right",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[1;1;1;4;1;1;3;1$v"},
+		want: []string{
+			"ababcdgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECCRA Overlapping Same Line Left",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[1;3;1;6;1;1;1;1$v"},
+		want: []string{
+			"cdefefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECCRA Default Source",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[;;2;2;;5;5$v"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDabGH", "IJKLijOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECCRA Default Destination",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[2;2;4;4$v"},
+		want: []string{
+			"jkldefgh", "rstlmnop", "z01tuvwx", "yz012345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECCRA Invalid Source",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[2;2;1;1;1;5;5;1$v", "\x1b[2;3;4;2;1;5;5;1$v"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECCRA Destination Clipped",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[2;2;4;4;1;8;8;1$v"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!j",
+		},
+	},
+	{
+		name: "DECCRA Destination Clamped",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[1;1;2;2;1;20;20;1$v"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!a",
+		},
+	},
+	{
+		name: "DECCRA Source Clipped",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[8;8;20;20;1;1;1;1$v"},
+		want: []string{
+			"@bcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECCRA Origin Mode",
+		w:    8, h: 8,
+		input: []string{
+			rectData,
+			"\x1b[?69h\x1b[2;8s\x1b[2;8r", // margins
+			"\x1b[?6h",                    // origin mode
+			"\x1b[1;1;3;3;1;4;4;1$v",
+			"\x1b[?6l\x1b[H",
+		},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDjklH", "IJKLrstP", "QRSTz01X", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECCRA Origin Mode Destination Clipped To Margins",
+		w:    8, h: 8,
+		input: []string{
+			rectData,
+			"\x1b[?69h\x1b[2;4s\x1b[2;4r", // margins
+			"\x1b[?6h",                    // origin mode
+			"\x1b[;;;;;2;2$v",
+			"\x1b[?6l\x1b[H",
+		},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrjkuvwx", "yzrs2345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECCRA Ignores Margins",
+		w:    8, h: 8,
+		input: []string{
+			rectData,
+			"\x1b[?69h\x1b[3;6s\x1b[3;6r", // margins
+			"\x1b[2;2;4;4;1;5;5;1$v",
+			"\x1b[H",
+		},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDjklH", "IJKLrstP", "QRSTz01X", "YZ6789!@",
+		},
+		pos: uv.Pos(0, 0),
+	},
+	{
+		name: "DECCRA Cursor Does Not Move",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[4;3H", "\x1b[2;2;4;4;1;5;5;1$v"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDjklH", "IJKLrstP", "QRSTz01X", "YZ6789!@",
+		},
+		pos: uv.Pos(2, 3),
+	},
+	{
+		name: "DECCRA Wide Character",
+		w:    6, h: 2,
+		input: []string{"世界ab\r\nxxxxxx", "\x1b[1;1;1;2;1;2;5$v", "\x1b[1;2;1;3;1;1;1$v"},
+		want:  []string{"  界ab", "xxxx世"},
+		pos:   uv.Pos(5, 1),
+	},
+
+	// Fill Rectangular Area [ansi.DECFRA]
+	{
+		name: "DECFRA Basic",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[37;5;5;7;7$x"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCD%%%H", "IJKL%%%P", "QRST%%%X", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECFRA Invalid Rectangle",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[37;5;5;4;4$x"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECFRA Default Rectangle",
+		w:    8, h: 3,
+		input: []string{"\x1b[37$x"},
+		want:  []string{"%%%%%%%%", "%%%%%%%%", "%%%%%%%%"},
+	},
+	{
+		name: "DECFRA Default Character",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[;5;5;7;7$x"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCD   H", "IJKL   P", "QRST   X", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECFRA Zero Character",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[0;5;5;7;7$x"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCD   H", "IJKL   P", "QRST   X", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECFRA Characters Not Accepted",
+		w:    8, h: 1,
+		input: []string{"abcdefgh", "\x1b[$x", "\x1b[31$x", "\x1b[127$x", "\x1b[159$x", "\x1b[256$x", "\x1b[10000$x"},
+		want:  []string{"abcdefgh"},
+		pos:   uv.Pos(7, 0),
+	},
+	{
+		name: "DECFRA Latin 1",
+		w:    8, h: 1,
+		input: []string{"abcdefgh", "\x1b[255;1;1;1;1$x", "\x1b[160;2;2;2;2$x", "\x1b[126;3;3;3;3$x", "\x1b[32;4;4;4;4$x"},
+		want:  []string{"ÿ\u00a0~ efgh"},
+		pos:   uv.Pos(7, 0),
+	},
+	{
+		name: "DECFRA Origin Mode",
+		w:    8, h: 8,
+		input: []string{
+			rectData,
+			"\x1b[?69h\x1b[2;8s\x1b[2;8r", // margins
+			"\x1b[?6h",                    // origin mode
+			"\x1b[37;1;1;3;3$x",
+			"\x1b[?6l\x1b[H",
+		},
+		want: []string{
+			"abcdefgh", "i%%%mnop", "q%%%uvwx", "y%%%2345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECFRA Origin Mode Outside Margins",
+		w:    8, h: 8,
+		input: []string{
+			rectData,
+			"\x1b[?69h\x1b[2;5s\x1b[2;5r", // margins
+			"\x1b[?6h",                    // origin mode
+			"\x1b[37;5;5;8;8$x",
+			"\x1b[?6l\x1b[H",
+		},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCD%FGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECFRA Origin Mode Default Rectangle",
+		w:    8, h: 8,
+		input: []string{
+			rectData,
+			"\x1b[?69h\x1b[2;3s\x1b[2;3r", // margins
+			"\x1b[?6h",                    // origin mode
+			"\x1b[37$x",
+			"\x1b[?6l\x1b[H",
+		},
+		want: []string{
+			"abcdefgh", "i%%lmnop", "q%%tuvwx", "yz012345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECFRA Clipped",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[37;8;8;20;20$x"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!%",
+		},
+	},
+	{
+		name: "DECFRA Ignores Margins",
+		w:    8, h: 8,
+		input: []string{
+			rectData,
+			"\x1b[?69h\x1b[3;6s\x1b[3;6r", // margins
+			"\x1b[37;5;5;7;7$x",
+			"\x1b[H",
+		},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCD%%%H", "IJKL%%%P", "QRST%%%X", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECFRA Cursor Does Not Move",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[4;3H", "\x1b[37;2;2;4;4$x"},
+		want: []string{
+			"abcdefgh", "i%%%mnop", "q%%%uvwx", "y%%%2345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+		pos: uv.Pos(2, 3),
+	},
+	{
+		name: "DECFRA Wide Character",
+		w:    6, h: 1,
+		input: []string{"世界ab", "\x1b[37;1;2;1;3$x"},
+		want:  []string{" %% ab"},
+		pos:   uv.Pos(5, 0),
+	},
+
+	// Erase Rectangular Area [ansi.DECERA]
+	{
+		name: "DECERA Basic",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[5;5;7;7$z"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCD   H", "IJKL   P", "QRST   X", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECERA Invalid Rectangle",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[5;5;4;4$z"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECERA Default Rectangle",
+		w:    8, h: 3,
+		input: []string{"abcdefgh\r\nabcdefgh\r\nabcdefgh", "\x1b[$z"},
+		want:  []string{"        ", "        ", "        "},
+		pos:   uv.Pos(7, 2),
+	},
+	{
+		name: "DECERA Zero Parameters",
+		w:    8, h: 3,
+		input: []string{"abcdefgh\r\nabcdefgh\r\nabcdefgh", "\x1b[0;0;0;0$z"},
+		want:  []string{"        ", "        ", "        "},
+		pos:   uv.Pos(7, 2),
+	},
+	{
+		name: "DECERA Origin Mode",
+		w:    8, h: 8,
+		input: []string{
+			rectData,
+			"\x1b[?69h\x1b[2;8s\x1b[2;8r", // margins
+			"\x1b[?6h",                    // origin mode
+			"\x1b[1;1;3;3$z",
+			"\x1b[?6l\x1b[H",
+		},
+		want: []string{
+			"abcdefgh", "i   mnop", "q   uvwx", "y   2345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECERA Clipped",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[8;8;20;20$z"},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789! ",
+		},
+	},
+	{
+		name: "DECERA Ignores Margins",
+		w:    8, h: 8,
+		input: []string{
+			rectData,
+			"\x1b[?69h\x1b[3;6s\x1b[3;6r", // margins
+			"\x1b[5;5;7;7$z",
+			"\x1b[H",
+		},
+		want: []string{
+			"abcdefgh", "ijklmnop", "qrstuvwx", "yz012345",
+			"ABCD   H", "IJKL   P", "QRST   X", "YZ6789!@",
+		},
+	},
+	{
+		name: "DECERA Cursor Does Not Move",
+		w:    8, h: 8,
+		input: []string{rectData, "\x1b[4;3H", "\x1b[2;2;4;4$z"},
+		want: []string{
+			"abcdefgh", "i   mnop", "q   uvwx", "y   2345",
+			"ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ6789!@",
+		},
+		pos: uv.Pos(2, 3),
+	},
+	{
+		name: "DECERA Wide Character",
+		w:    6, h: 1,
+		input: []string{"世界ab", "\x1b[1;2;1;3$z"},
+		want:  []string{"    ab"},
+		pos:   uv.Pos(5, 0),
 	},
 }
 
