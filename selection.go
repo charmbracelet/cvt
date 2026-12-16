@@ -70,7 +70,7 @@ func (e *Emulator) row(y int) (uv.Line, wrapKind) {
 	if y < 0 {
 		return e.scrs[0].scrollback.row(e.ScrollbackLen() + y)
 	}
-	line, kind := e.scr.buf.Line(y), e.scr.wrapped[y]
+	line, kind := e.scr.buf.Line(y), e.scr.wrapped[y].wrap()
 	if kind == wideWrap {
 		line = line[:len(line)-1]
 	}

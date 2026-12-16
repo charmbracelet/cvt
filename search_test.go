@@ -29,6 +29,12 @@ func TestSearch(t *testing.T) {
 			want:  []found{{"worl", uv.Pos(6, 0), uv.Pos(9, 0)}},
 		},
 		{
+			name: "marked rows end their lines",
+			w:    10, h: 2,
+			input: mark("A") + "ab\r\n" + mark("A") + "cd\r\nef",
+			re:    `b *c|d *e`,
+		},
+		{
 			name: "several matches in order",
 			w:    10, h: 3,
 			input: "ab ab\r\nxab",

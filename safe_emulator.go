@@ -284,6 +284,14 @@ func (se *SafeEmulator) SetScrollbackSink(fn func(uv.Line)) {
 	se.Emulator.Scrollback().SetSink(fn)
 }
 
+// Marks returns the rows of the given mark in a concurrency-safe manner. See
+// [Emulator.Marks].
+func (se *SafeEmulator) Marks(mark PromptMark) []int {
+	se.mu.RLock()
+	defer se.mu.RUnlock()
+	return se.Emulator.Marks(mark)
+}
+
 // ClearScrollback clears the scrollback buffer in a concurrency-safe manner.
 func (se *SafeEmulator) ClearScrollback() {
 	se.mu.Lock()

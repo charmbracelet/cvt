@@ -34,12 +34,15 @@ type Screen struct {
 	// unusual marks the whole line.
 	used []int
 	// wrapped holds, for each line, whether it continues on the next one,
-	// because writing went past its last column. Rewrapping the screen uses
-	// it to join the lines back.
+	// because writing went past its last column, and the semantic prompt
+	// marks on it. Rewrapping the screen uses it to join the lines back.
 	wrapped []wrapKind
 }
 
-// wrapKind tells whether a line continues on the next one.
+// wrapKind holds what is known of a line. Its low bits tell whether the line
+// continues on the next one, as one of the kinds below, and each of the bits
+// above is a semantic prompt mark on the line. Everything that moves a line
+// moves them with it.
 type wrapKind uint8
 
 const (
@@ -50,6 +53,15 @@ const (
 	// the text, since the wide character that follows did not fit in it.
 	wideWrap
 )
+
+// wrapMask selects the bits of a wrapKind that tell how the line wraps.
+const wrapMask = 3
+
+// wrap returns the part of k that tells how the line wraps.
+func (k wrapKind) wrap() wrapKind { return k & wrapMask }
+
+// marks returns the part of k that has the marks of the line.
+func (k wrapKind) marks() wrapKind { return k &^ wrapMask }
 
 // NewScreen creates a new screen.
 func NewScreen(w, h int) *Screen {
@@ -131,7 +143,7 @@ func (s *Screen) wrapLine(y, x int) {
 		s.FillArea(nil, uv.Rect(x, y, width-x, 1))
 		kind = wideWrap
 	}
-	s.wrapped[y] = kind
+	s.wrapped[y] = s.wrapped[y].marks() | kind
 }
 
 // markAllUsed records that every line may be written across its whole width.
@@ -201,7 +213,7 @@ func (s *Screen) reflow(width, height int, wrap bool) bool {
 	// going on in it. The row that a wrapped line goes on in keeps one.
 	length := func(y int) int {
 		n := textLen(s.buf.Lines[y], s.used[y])
-		if n == 0 && y > 0 && s.wrapped[y-1] != noWrap {
+		if n == 0 && y > 0 && s.wrapped[y-1].wrap() != noWrap {
 			n = 1
 		}
 		return n
@@ -210,7 +222,7 @@ func (s *Screen) reflow(width, height int, wrap bool) bool {
 	// The text ends at the cursor, or at the last line with anything on it.
 	bottom := s.cur.Y
 	for y := oldHeight - 1; y > s.cur.Y; y-- {
-		if s.wrapped[y] != noWrap || length(y) > 0 {
+		if s.wrapped[y].wrap() != noWrap || length(y) > 0 {
 			bottom = y
 			break
 		}
@@ -230,7 +242,7 @@ func (s *Screen) reflow(width, height int, wrap bool) bool {
 	for y := 0; y <= bottom; y++ {
 		line := s.buf.Lines[y]
 		n := len(line)
-		switch s.wrapped[y] {
+		switch s.wrapped[y].wrap() {
 		case noWrap:
 			n = length(y)
 		case softWrap:
@@ -255,7 +267,7 @@ func (s *Screen) reflow(width, height int, wrap bool) bool {
 	)
 	for a := 0; a < len(text); {
 		b := a
-		for b < len(text)-1 && textKinds[b] != noWrap {
+		for b < len(text)-1 && textKinds[b].wrap() != noWrap {
 			b++
 		}
 
@@ -272,7 +284,7 @@ func (s *Screen) reflow(width, height int, wrap bool) bool {
 		// saved cursor does not make the line longer.
 		need := max(at[0], 0)
 		start := len(rows)
-		rows, kinds = appendRows(rows, kinds, &arena, text[a:b+1], width, need)
+		rows, kinds = appendRows(rows, kinds, &arena, text[a:b+1], textKinds[a:b+1], width, need)
 		for m := range marks {
 			if at[m] < 0 {
 				continue
@@ -336,10 +348,15 @@ func (s *Screen) reflow(width, height int, wrap bool) bool {
 // given rows takes at the given width, which has at least need cells. A line
 // that is one row and fits is added as it is. The others are split in rows
 // that are slices of the line, or of the cells that come from the arena when
-// the rows of the line are joined.
-func appendRows(rows []uv.Line, kinds []wrapKind, arena *[]uv.Cell, text []uv.Line, width, need int) ([]uv.Line, []wrapKind) {
+// the rows of the line are joined. The marks of the rows of text, which have
+// the given kinds, end up on the first row.
+func appendRows(rows []uv.Line, kinds []wrapKind, arena *[]uv.Cell, text []uv.Line, textKinds []wrapKind, width, need int) ([]uv.Line, []wrapKind) {
 	if len(text) == 1 && len(text[0]) <= width && need <= width {
-		return append(rows, text[0]), append(kinds, noWrap)
+		return append(rows, text[0]), append(kinds, textKinds[0].marks())
+	}
+	var marks wrapKind
+	for _, k := range textKinds {
+		marks |= k.marks()
 	}
 
 	// A line that is one row only needs to be split, which leaves its cells
@@ -369,7 +386,8 @@ func appendRows(rows []uv.Line, kinds []wrapKind, arena *[]uv.Cell, text []uv.Li
 		if end == len(joined) {
 			kind = noWrap
 		}
-		rows, kinds = append(rows, joined[start:end:end]), append(kinds, kind)
+		rows, kinds = append(rows, joined[start:end:end]), append(kinds, kind|marks)
+		marks = 0
 		if kind == noWrap {
 			return rows, kinds
 		}
@@ -385,6 +403,16 @@ func (s *Screen) Width() int {
 // Clear clears the screen with blank cells.
 func (s *Screen) Clear() {
 	s.ClearArea(s.Bounds())
+	s.clearMarks(0, s.buf.Height())
+}
+
+// clearMarks removes the marks from the lines in [top, bottom), which are
+// blanked as a whole. Erasing part of a line leaves them, since shells draw
+// their prompts again that way.
+func (s *Screen) clearMarks(top, bottom int) {
+	for y := top; y < bottom; y++ {
+		s.wrapped[y] = s.wrapped[y].wrap()
+	}
 }
 
 // ClearWithScrollback saves all non-empty lines to scrollback before clearing.
@@ -437,7 +465,7 @@ func (s *Screen) FillArea(c *uv.Cell, area uv.Rectangle) {
 				s.markUsed(y, area.Max.X)
 			}
 			if area.Max.X >= s.buf.Width() {
-				s.wrapped[y] = noWrap
+				s.wrapped[y] = s.wrapped[y].marks()
 			}
 		}
 	}
@@ -458,7 +486,7 @@ func (s *Screen) fillLines(c *uv.Cell, area uv.Rectangle) {
 	for y := max(area.Min.Y, 0); y < min(area.Max.Y, s.buf.Height()); y++ {
 		fillLine(s.buf.Lines[y], fill)
 		s.used[y] = used
-		s.wrapped[y] = noWrap
+		s.wrapped[y] = s.wrapped[y].marks()
 	}
 }
 

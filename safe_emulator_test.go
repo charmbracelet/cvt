@@ -6,6 +6,7 @@ import (
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // TestSafeEmulatorPendingInputDoesNotBlockOutput verifies that input waiting
@@ -71,6 +72,27 @@ func TestSafeEmulatorSetScrollbackSinkWhileWriting(t *testing.T) {
 	se.SetScrollbackSink(nil)
 	if n == 0 && se.ScrollbackLen() == 0 {
 		t.Fatal("scrolled-off lines went nowhere")
+	}
+}
+
+func TestSafeEmulatorMarksWhileWriting(t *testing.T) {
+	se := NewSafeEmulator(10, 2)
+	defer se.Close() //nolint:errcheck
+
+	done := make(chan struct{})
+	go func() {
+		for range 100 {
+			_, _ = se.Write([]byte(ansi.FinalTerm("A") + "line\r\n"))
+		}
+		close(done)
+	}()
+	for range 100 {
+		se.Marks(PromptStart)
+	}
+	<-done
+	// Every line but the one the cursor is on has one.
+	if got := se.Marks(PromptStart); len(got) != 100 {
+		t.Fatalf("got %d marks, want 100", len(got))
 	}
 }
 

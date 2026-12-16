@@ -53,6 +53,12 @@ type Callbacks struct {
 	// current working directory changes.
 	WorkingDirectory func(string)
 
+	// SemanticPrompt callback. When set, this function is called for each
+	// shell integration mark that the shell sends with OSC 133. exitCode is
+	// the status the shell sends with [CommandEnd], and -1 when there is none
+	// and for the other marks.
+	SemanticPrompt func(mark PromptMark, exitCode int)
+
 	// EnableMode callback. When set, this function is called when a mode is
 	// enabled.
 	EnableMode func(mode ansi.Mode)
