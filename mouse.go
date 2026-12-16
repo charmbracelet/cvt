@@ -64,8 +64,7 @@ func (e *Emulator) SendMouse(m Mouse) {
 // mouseSequence returns the bytes a mouse event sends to the program, or
 // nothing when the program hasn't enabled mouse reporting.
 func (e *Emulator) mouseSequence(m Mouse) string {
-	// XXX: Support [Utf8ExtMouseMode], [UrxvtExtMouseMode], and
-	// [SgrPixelExtMouseMode].
+	// XXX: Support [Utf8ExtMouseMode] and [UrxvtExtMouseMode].
 	var (
 		enc  ansi.Mode
 		mode ansi.Mode
@@ -91,7 +90,7 @@ func (e *Emulator) mouseSequence(m Mouse) string {
 		// ansi.Utf8ExtMouseMode,
 		ansi.ModeMouseExtSgr,
 		// ansi.UrxvtExtMouseMode,
-		// ansi.SgrPixelExtMouseMode,
+		ansi.ModeMouseExtSgrPixel,
 	} {
 		if e.isModeSet(mm) {
 			enc = mm
@@ -109,12 +108,13 @@ func (e *Emulator) mouseSequence(m Mouse) string {
 
 	switch enc {
 	// XXX: Support [ansi.HighlightMouseMode].
-	// XXX: Support [ansi.Utf8ExtMouseMode], [ansi.UrxvtExtMouseMode], and
-	// [ansi.SgrPixelExtMouseMode].
+	// XXX: Support [ansi.Utf8ExtMouseMode] and [ansi.UrxvtExtMouseMode].
 	case nil: // X10 mouse encoding
 		return ansi.MouseX10(b, mouse.X, mouse.Y)
 	case ansi.ModeMouseExtSgr: // SGR mouse encoding
 		return ansi.MouseSgr(b, mouse.X, mouse.Y, isRelease)
+	case ansi.ModeMouseExtSgrPixel: // SGR-Pixel mouse encoding
+		return ansi.MouseSgr(b, mouse.X*e.cellWidth, mouse.Y*e.cellHeight, isRelease)
 	}
 	return ""
 }

@@ -100,6 +100,15 @@ func (e *Emulator) setMode(mode ansi.Mode, setting ansi.ModeSetting) {
 		if setting.IsSet() {
 			_, _ = io.WriteString(e.pw, e.inBandResize())
 		}
+	case ansi.ModeMouseExtSgr, ansi.ModeMouseExtSgrPixel:
+		// Like xterm, the coordinate encodings are mutually exclusive.
+		other := ansi.Mode(ansi.ModeMouseExtSgr)
+		if mode == other {
+			other = ansi.ModeMouseExtSgrPixel
+		}
+		if setting.IsSet() && e.isModeSet(other) {
+			e.setMode(other, ansi.ModeReset)
+		}
 	}
 	if setting.IsSet() {
 		if e.cb.EnableMode != nil {
