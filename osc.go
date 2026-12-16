@@ -145,6 +145,47 @@ func (e *Emulator) handleDefaultColor(cmd int, data []byte) {
 	}
 }
 
+// handlePalette handles OSC 4, which sets or queries indexed colors, and OSC
+// 104, which resets them to the ones the host set. Like xterm, both stop at the
+// first invalid entry, and OSC 104 skips indexes past 255.
+func (e *Emulator) handlePalette(cmd int, data []byte) {
+	_, rest, _ := bytes.Cut(data, []byte{';'})
+	if cmd == 104 && len(rest) == 0 {
+		clear(e.oscColors[:])
+		return
+	}
+
+	parts := bytes.Split(rest, []byte{';'})
+	if cmd == 104 {
+		for _, part := range parts {
+			i, err := strconv.Atoi(string(part))
+			if err != nil || i < 0 {
+				return
+			}
+			if i < len(e.oscColors) {
+				e.oscColors[i] = nil
+			}
+		}
+		return
+	}
+
+	for ; len(parts) >= 2; parts = parts[2:] {
+		i, err := strconv.Atoi(string(parts[0]))
+		if err != nil || i < 0 || i >= len(e.oscColors) {
+			return
+		}
+		if string(parts[1]) == "?" {
+			io.WriteString(e.pw, "\x1b]4;"+strconv.Itoa(i)+";"+ansi.XRGBColor{Color: e.IndexedColor(i)}.String()+"\x07") //nolint:errcheck,gosec
+			continue
+		}
+		c := ansi.XParseColor(string(parts[1]))
+		if c == nil {
+			return
+		}
+		e.oscColors[i] = c
+	}
+}
+
 func (e *Emulator) handleWorkingDirectory(cmd int, data []byte) {
 	if cmd != 7 {
 		// Invalid, ignore

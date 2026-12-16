@@ -318,6 +318,16 @@ func (e *Emulator) registerDefaultOscHandlers() {
 		})
 	}
 
+	for _, cmd := range []int{
+		4,   // Set/Query indexed colors
+		104, // Reset indexed colors
+	} {
+		e.RegisterOscHandler(cmd, func(data []byte) bool {
+			e.handlePalette(cmd, data)
+			return true
+		})
+	}
+
 	e.RegisterOscHandler(7, func(data []byte) bool {
 		// Report the shell current working directory
 		// [ansi.NotifyWorkingDirectory].
