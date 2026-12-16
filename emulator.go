@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"io"
 	"sync/atomic"
+	"time"
 	"unicode/utf8"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -21,12 +22,19 @@ type Logger interface {
 type Emulator struct {
 	handlers
 
-	// The terminal's indexed 256 colors.
-	colors [256]color.Color
+	// The terminal's indexed 256 colors, and the ones programs set with OSC 4,
+	// which win until OSC 104 or a reset.
+	colors, oscColors [256]color.Color
 
 	// Both main and alt screens and a pointer to the currently active screen.
 	scrs [2]Screen
 	scr  *Screen
+
+	// While synchronized output is on, the getters read syncScr, a copy of the
+	// screen and its images taken when it was set, instead of the live
+	// screen. syncStart is when that was, and is zero when it is off.
+	syncScr   Screen
+	syncStart time.Time
 
 	// Character sets
 	charsets [4]CharSet
@@ -37,12 +45,21 @@ type Emulator struct {
 	// terminal default colors.
 	defaultFg, defaultBg, defaultCur color.Color
 	fgColor, bgColor, curColor       color.Color
+	// lightBg is whether the effective background was light when it was last
+	// updated, to tell when it flips for [ansi.ModeLightDark].
+	lightBg bool
 
 	// Terminal modes.
 	modes ansi.Modes
+	// The xterm modifyOtherKeys level, from 0 to 2.
+	modifyOtherKeys int
 	// Modes checked for every character or line, kept in step with modes by
 	// setMode so that checking them doesn't cost a map lookup.
-	autoWrap, lineFeedNewLine, originMode bool
+	autoWrap, lineFeedNewLine, originMode, insertMode bool
+
+	// rectExtent is the DECSACE setting: DECCARA and DECRARA change a
+	// rectangle of cells, rather than a stream of them.
+	rectExtent bool
 
 	// The last written character.
 	lastChar rune // either ansi.Rune or ansi.Grapheme
@@ -59,11 +76,19 @@ type Emulator struct {
 
 	// The terminal's icon name and title.
 	iconName, title string
+	// titleStack holds the icon names and titles pushed by XTWINOPS.
+	titleStack []titleEntry
 	// The current reported working directory. This is not validated.
 	cwd string
 
 	// tabstop is the list of tab stops.
 	tabstops *uv.TabStops
+
+	// The size in pixels of a cell, as reported to the program.
+	cellWidth, cellHeight int
+
+	// upload is the chunked transfer of an image in progress.
+	upload *upload
 
 	// I/O pipes.
 	pr *io.PipeReader
@@ -116,7 +141,8 @@ func NewEmulator(w, h int) *Emulator {
 	})
 	t.pr, t.pw = io.Pipe()
 	t.resetModes()
-	t.tabstops = uv.DefaultTabStops(w)
+	t.resetTabStops()
+	t.cellWidth, t.cellHeight = 10, 20
 	t.registerDefaultHandlers()
 
 	// Default colors
@@ -132,6 +158,25 @@ func (e *Emulator) SetLogger(l Logger) {
 	e.logger = l
 }
 
+// SetCellSize sets the size of a cell in pixels, which the emulator reports to
+// the program. It defaults to 10x20. A change is reported like a resize when
+// the program has turned on in-band resize reports.
+func (e *Emulator) SetCellSize(width, height int) {
+	if width == e.cellWidth && height == e.cellHeight {
+		return
+	}
+	e.cellWidth, e.cellHeight = width, height
+	if e.isModeSet(ansi.ModeInBandResize) {
+		_, _ = io.WriteString(e.pw, e.inBandResize())
+	}
+}
+
+// inBandResize returns the in-band resize report for the current size.
+func (e *Emulator) inBandResize() string {
+	w, h := e.Width(), e.Height()
+	return ansi.InBandResize(h, w, h*e.cellHeight, w*e.cellWidth)
+}
+
 // SetCallbacks sets the terminal's callbacks.
 func (e *Emulator) SetCallbacks(cb Callbacks) {
 	e.cb = cb
@@ -139,21 +184,78 @@ func (e *Emulator) SetCallbacks(cb Callbacks) {
 	e.scrs[1].cb = &e.cb
 }
 
+// SyncTimeout is how long synchronized output holds back the live screen. A
+// host that draws only after output should also draw SyncTimeout after the
+// last output, since a program can leave the mode set.
+const SyncTimeout = time.Second
+
+// view returns the screen the getters read: the copy taken when synchronized
+// output was set, for up to [SyncTimeout], and the live screen otherwise.
+//
+// It must not change the emulator, since [SafeEmulator] calls it with only a
+// read lock held.
+func (e *Emulator) view() *Screen {
+	if !e.syncStart.IsZero() && time.Since(e.syncStart) < SyncTimeout {
+		return &e.syncScr
+	}
+	return e.scr
+}
+
+// beginSync starts synchronized output by copying the visible screen and
+// cursor, reusing the copy's storage when the size is unchanged.
+func (e *Emulator) beginSync() {
+	s, snap := e.scr, &e.syncScr
+	if snap.buf == nil || snap.Bounds() != s.Bounds() {
+		snap.buf = uv.NewRenderBuffer(s.Width(), s.Height())
+	}
+	for y, line := range s.buf.Lines {
+		copy(snap.buf.Lines[y], line)
+	}
+	snap.cur = s.cur
+	// Scrolling moves the images, so they are copied too.
+	snap.gfx.placements = make([]*placement, len(s.gfx.placements))
+	for i, p := range s.gfx.placements {
+		c := *p
+		snap.gfx.placements[i] = &c
+	}
+	e.syncStart = time.Now()
+}
+
+// endSync ends synchronized output, letting go of the images it held.
+func (e *Emulator) endSync() {
+	e.syncStart = time.Time{}
+	e.syncScr.gfx.placements = nil
+}
+
 // Touched returns the touched lines in the current screen buffer.
+//
+// It always reads the live screen, also during synchronized output.
 func (e *Emulator) Touched() []*uv.LineData {
 	return e.scr.Touched()
 }
 
 // String returns a string representation of the underlying screen buffer.
 func (e *Emulator) String() string {
-	s := e.scr.buf.String()
+	s := e.view().buf.String()
 	return uv.TrimSpace(s)
 }
 
 // Render renders a snapshot of the terminal screen as a string with styles and
 // links encoded as ANSI escape codes.
+//
+// While synchronized output (DEC private mode 2026) is set, Render,
+// [Emulator.String], [Emulator.CellAt], [Emulator.Draw], [Emulator.Images],
+// [Emulator.CursorPosition], [Emulator.CursorHidden] and
+// [Emulator.CursorStyle] show the screen as it was when the mode was set,
+// while writes keep updating the live screen. The live screen shows again once
+// the mode is reset, the emulator is resized or reset, or [SyncTimeout] has
+// passed since the mode was set. Switching to or from the alternate screen
+// does not end it: the screen shown stays the one that was visible when the
+// mode was set, so a frame that switches screens still appears all at once.
+// The size, [Emulator.IsAltScreen], the scrollback and the default colors are
+// always live.
 func (e *Emulator) Render() string {
-	return e.scr.buf.Render()
+	return e.view().buf.Render()
 }
 
 var _ uv.Screen = (*Emulator)(nil)
@@ -166,7 +268,7 @@ func (e *Emulator) Bounds() uv.Rectangle {
 // CellAt returns the current focused screen cell at the given x, y position.
 // It returns nil if the cell is out of bounds.
 func (e *Emulator) CellAt(x, y int) *uv.Cell {
-	return e.scr.CellAt(x, y)
+	return e.view().CellAt(x, y)
 }
 
 // SetCell sets the current focused screen cell at the given x, y position.
@@ -176,10 +278,7 @@ func (e *Emulator) SetCell(x, y int, c *uv.Cell) {
 
 // WidthMethod returns the width method used by the terminal.
 func (e *Emulator) WidthMethod() uv.WidthMethod {
-	if e.isModeSet(ansi.ModeUnicodeCore) {
-		return ansi.GraphemeWidth
-	}
-	return ansi.WcWidth
+	return ansi.GraphemeWidth
 }
 
 // Draw implements the [uv.Drawable] interface.
@@ -192,6 +291,7 @@ func (e *Emulator) WidthMethod() uv.WidthMethod {
 // While the view is scrolled back, see [Emulator.ScrollOffset], it paints the
 // view: lines of the scrollback on top, and rows of the screen below.
 func (e *Emulator) Draw(scr uv.Screen, area uv.Rectangle) {
+	v := e.view()
 	bg := uv.EmptyCell
 	bg.Style.Bg = e.BackgroundColor()
 	screen.FillArea(scr, &bg, area)
@@ -204,7 +304,7 @@ func (e *Emulator) Draw(scr uv.Screen, area uv.Rectangle) {
 		if row := y - offset; row < 0 {
 			line = e.Scrollback().Line(e.ScrollbackLen() + row)
 		} else {
-			line = e.scr.buf.Lines[row]
+			line = v.buf.Lines[row]
 		}
 		for x := 0; x < e.Width(); {
 			w := 1
@@ -240,7 +340,7 @@ func (e *Emulator) Width() int {
 
 // CursorPosition returns the terminal's cursor position.
 func (e *Emulator) CursorPosition() uv.Position {
-	x, y := e.scr.CursorPosition()
+	x, y := e.view().CursorPosition()
 	return uv.Pos(x, y)
 }
 
@@ -248,21 +348,23 @@ func (e *Emulator) CursorPosition() uv.Position {
 // TUIs hide the cursor constantly, and a host that renders the cursor on
 // top of this emulator must respect that or it will show a phantom cursor.
 func (e *Emulator) CursorHidden() bool {
-	return e.scr.cur.Hidden
+	return e.view().cur.Hidden
 }
 
 // CursorStyle returns the current cursor style and whether it is blinking.
 func (e *Emulator) CursorStyle() (style CursorStyle, blink bool) {
-	return e.scr.cur.Style, !e.scr.cur.Steady
+	cur := &e.view().cur
+	return cur.Style, !cur.Steady
 }
 
-// Resize resizes the terminal.
+// Resize resizes the terminal. It ends synchronized output.
 //
 // The main screen rewraps its text to the new width, together with the
 // scrollback: lines that wrapped at the right edge are joined and split again,
 // like the other terminals do. The alternate screen does not, since programs
 // that use it draw it again once they hear about the new size.
 func (e *Emulator) Resize(width int, height int) {
+	e.endSync()
 	e.Scrollback().setOffset(0)
 	old := e.scr.cur.Position
 	if e.IsAltScreen() { // otherwise sized as it is switched to
@@ -281,14 +383,14 @@ func (e *Emulator) Resize(width int, height int) {
 	} else {
 		e.atPhantom = e.scrs[0].reflow(width, height, e.atPhantom)
 	}
-	e.tabstops = uv.DefaultTabStops(width)
+	e.resetTabStops()
 
 	if pos := e.scr.cur.Position; pos != old && e.cb.CursorPosition != nil {
 		e.cb.CursorPosition(old, pos)
 	}
 
 	if e.isModeSet(ansi.ModeInBandResize) {
-		_, _ = io.WriteString(e.pw, ansi.InBandResize(e.Height(), e.Width(), 0, 0))
+		_, _ = io.WriteString(e.pw, e.inBandResize())
 	}
 }
 
@@ -446,6 +548,7 @@ func (e *Emulator) SetBackgroundColor(c color.Color) {
 	if e.cb.BackgroundColor != nil {
 		e.cb.BackgroundColor(c)
 	}
+	e.updateColorScheme()
 }
 
 // SetDefaultBackgroundColor sets the terminal's default background color.
@@ -454,6 +557,22 @@ func (e *Emulator) SetDefaultBackgroundColor(c color.Color) {
 		c = color.Black
 	}
 	e.defaultBg = c
+	e.updateColorScheme()
+}
+
+// isBackgroundDark returns whether the effective background color is dark.
+func (e *Emulator) isBackgroundDark() bool {
+	return color.GrayModel.Convert(e.BackgroundColor()).(color.Gray).Y < 128
+}
+
+// updateColorScheme sends a color scheme report if [ansi.ModeLightDark] is set
+// and the effective background flipped between dark and light.
+func (e *Emulator) updateColorScheme() {
+	light := !e.isBackgroundDark()
+	if light != e.lightBg && e.isModeSet(ansi.ModeLightDark) {
+		_, _ = io.WriteString(e.pw, ansi.LightDarkReport(!light))
+	}
+	e.lightBg = light
 }
 
 // CursorColor returns the terminal's cursor color. This returns nil if the
@@ -485,12 +604,16 @@ func (e *Emulator) SetDefaultCursorColor(c color.Color) {
 }
 
 // IndexedColor returns a terminal's indexed color. An indexed color is a color
-// between 0 and 255.
+// between 0 and 255. A color the program set with OSC 4 wins over the one set
+// with [Emulator.SetIndexedColor].
 func (e *Emulator) IndexedColor(i int) color.Color {
 	if i < 0 || i > 255 {
 		return nil
 	}
 
+	if c := e.oscColors[i]; c != nil {
+		return c
+	}
 	c := e.colors[i]
 	if c == nil {
 		// Return the default color.
@@ -501,7 +624,8 @@ func (e *Emulator) IndexedColor(i int) color.Color {
 }
 
 // SetIndexedColor sets a terminal's indexed color.
-// The index must be between 0 and 255.
+// The index must be between 0 and 255. Programs can override it with OSC 4
+// until they reset it with OSC 104 or reset the terminal.
 func (e *Emulator) SetIndexedColor(i int, c color.Color) {
 	if i < 0 || i > 255 {
 		return
@@ -512,7 +636,8 @@ func (e *Emulator) SetIndexedColor(i int, c color.Color) {
 
 // resetTabStops resets the terminal tab stops to the default set.
 func (e *Emulator) resetTabStops() {
-	e.tabstops = uv.DefaultTabStops(e.Width())
+	// A tab stop can be set at the cursor of a screen without columns.
+	e.tabstops = uv.DefaultTabStops(max(e.Width(), 1))
 }
 
 func (e *Emulator) logf(format string, v ...any) {
@@ -521,9 +646,8 @@ func (e *Emulator) logf(format string, v ...any) {
 	}
 }
 
-// Scrollback returns the scrollback buffer for the main screen.
-// Returns nil if the terminal is in alternate screen mode, as the alternate
-// screen typically doesn't use scrollback.
+// Scrollback returns the scrollback buffer of the main screen, also while the
+// alternate screen is active, since the alternate screen has none.
 func (e *Emulator) Scrollback() *Scrollback {
 	// Return main screen's scrollback only
 	return e.scrs[0].Scrollback()

@@ -24,13 +24,18 @@ func (e *Emulator) handleEsc(cmd ansi.Cmd) {
 func (e *Emulator) fullReset() {
 	e.scrs[0].Reset()
 	e.scrs[1].Reset()
+	e.upload = nil
 	e.resetTabStops()
+	e.titleStack = nil
 
 	// XXX: Do we reset all modes here? Investigate.
 	e.resetModes()
 
 	e.resetCharsets()
+	e.modifyOtherKeys = 0
+	clear(e.oscColors[:])
 	e.atPhantom = false
+	e.rectExtent = false
 	e.grapheme = e.grapheme[:0]
 	e.lastChar = 0
 }
@@ -43,9 +48,9 @@ func (e *Emulator) resetCharsets() {
 	e.charsets = [4]CharSet{}
 }
 
-// softReset performs a soft terminal reset as in DECSTR. Like xterm, it
-// leaves the screen, the cursor position, the tab stops and the other modes
-// alone.
+// softReset performs a soft terminal reset as in DECSTR. Like xterm, it also
+// resets the palette and modifyOtherKeys, and leaves the screen, the cursor
+// position, the tab stops and the other modes alone.
 func (e *Emulator) softReset() {
 	e.setMode(ansi.ModeTextCursorEnable, ansi.ModeSet)
 	e.scr.setCursorStyle(CursorBlock, true)
@@ -57,6 +62,8 @@ func (e *Emulator) softReset() {
 	e.setMode(ansi.ModeLeftRightMargin, ansi.ModeReset)
 	e.scr.resetMargins()
 	e.resetCharsets()
+	e.modifyOtherKeys = 0
+	clear(e.oscColors[:])
 	e.scr.cur.Pen = uv.Style{}
 	e.scr.saved = noSavedCursor
 }

@@ -1,6 +1,7 @@
 package cvt
 
 import (
+	"image/color"
 	"testing"
 	"time"
 
@@ -71,6 +72,34 @@ func TestSafeEmulatorSetScrollbackSinkWhileWriting(t *testing.T) {
 	if n == 0 && se.ScrollbackLen() == 0 {
 		t.Fatal("scrolled-off lines went nowhere")
 	}
+}
+
+func TestSafeEmulatorSetDefaultColorsWhileWriting(t *testing.T) {
+	se := NewSafeEmulator(10, 2)
+	defer se.Close() //nolint:errcheck
+	go func() {
+		buf := make([]byte, 64)
+		for {
+			if _, err := se.Read(buf); err != nil {
+				return
+			}
+		}
+	}()
+	_, _ = se.Write([]byte("\x1b[?2031h"))
+
+	done := make(chan struct{})
+	go func() {
+		for range 100 {
+			_, _ = se.Write([]byte("\x1b[?2004h\x1b[?2004l"))
+		}
+		close(done)
+	}()
+	for i := range 100 {
+		se.SetDefaultBackgroundColor(color.Gray{Y: uint8(i % 2 * 255)})
+		se.SetDefaultForegroundColor(color.White)
+		se.SetDefaultCursorColor(color.White)
+	}
+	<-done
 }
 
 func TestSafeEmulatorCloseWhileReading(t *testing.T) {
