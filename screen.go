@@ -410,7 +410,7 @@ func (s *Screen) Clear() {
 // blanked as a whole. Erasing part of a line leaves them, since shells draw
 // their prompts again that way.
 func (s *Screen) clearMarks(top, bottom int) {
-	for y := top; y < bottom; y++ {
+	for y := top; y < min(bottom, len(s.wrapped)); y++ {
 		s.wrapped[y] = s.wrapped[y].wrap()
 	}
 }

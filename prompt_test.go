@@ -92,6 +92,7 @@ func TestMarks(t *testing.T) {
 		{"unknown marks are ignored", 10, 5, 0, mark("Z") + mark("N") + mark("L"), [2]int{}, PromptStart, nil},
 		{"not a mark", 10, 5, 0, mark("A"), [2]int{}, 'Z', nil},
 		{"no rows", 10, 0, 0, mark("A"), [2]int{}, PromptStart, nil},
+		{"erase above with no rows", 10, 0, 0, "\x1b[1J", [2]int{}, PromptStart, nil},
 
 		{"scrolled into the scrollback", 10, 3, 0, mark("A") + "1\r\n2\r\n3\r\n", [2]int{}, PromptStart, []int{-1}},
 		{"newest is -1", 10, 3, 0, mark("A") + "1\r\n2\r\n3\r\n4\r\n" + mark("A") + "5\r\n6\r\n7\r\n8", [2]int{}, PromptStart, []int{-5, -1}},
