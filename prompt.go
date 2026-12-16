@@ -38,7 +38,9 @@ func (e *Emulator) handleSemanticPrompt(data []byte) bool {
 		return false
 	}
 
-	e.scr.wrapped[e.scr.cur.Y] |= markBit(mark)
+	if y := e.scr.cur.Y; y < len(e.scr.wrapped) {
+		e.scr.wrapped[y] |= markBit(mark)
+	}
 	if e.cb.SemanticPrompt != nil {
 		exitCode := -1
 		if mark == CommandEnd && len(parts) > 2 {
