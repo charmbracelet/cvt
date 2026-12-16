@@ -857,6 +857,726 @@ var cases = []struct {
 		pos:  uv.Pos(2, 0),
 	},
 
+	// Insert Column (DECIC)
+	{
+		name: "DECIC Default Count",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[1;3H",
+			"\x1b['}",
+		},
+		want: []string{
+			"ab cdef",
+			"AB CDEF",
+		},
+		pos: uv.Pos(2, 0),
+	},
+	{
+		name: "DECIC Zero Count",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[1;3H",
+			"\x1b[0'}",
+		},
+		want: []string{
+			"ab cdef",
+			"AB CDEF",
+		},
+		pos: uv.Pos(2, 0),
+	},
+	{
+		name: "DECIC Explicit Count Affects All Lines",
+		w:    7, h: 3,
+		input: []string{
+			"abcdefg\r\nABCDEFG\r\nzyxwvut",
+			"\x1b[2;2H",
+			"\x1b[2'}",
+		},
+		want: []string{
+			"a  bcde",
+			"A  BCDE",
+			"z  yxwv",
+		},
+		pos: uv.Pos(1, 1),
+	},
+	{
+		name: "DECIC Top/Bottom Margins",
+		w:    7, h: 4,
+		input: []string{
+			"abcdefg\r\nABCDEFG\r\nzyxwvut\r\nZYXWVUT",
+			"\x1b[2;3r",
+			"\x1b[2;2H",
+			"\x1b[2'}",
+		},
+		want: []string{
+			"abcdefg",
+			"A  BCDE",
+			"z  yxwv",
+			"ZYXWVUT",
+		},
+		pos: uv.Pos(1, 1),
+	},
+	{
+		name: "DECIC Left/Right Margins",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;3H",
+			"\x1b['}",
+		},
+		want: []string{
+			"ab cdfg",
+			"AB CDFG",
+		},
+		pos: uv.Pos(2, 0),
+	},
+	{
+		name: "DECIC Count Beyond Margin",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;3H",
+			"\x1b[99'}",
+		},
+		want: []string{
+			"ab   fg",
+			"AB   FG",
+		},
+		pos: uv.Pos(2, 0),
+	},
+	{
+		name: "DECIC Count Beyond Screen",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[1;1H",
+			"\x1b[99'}",
+		},
+		want: []string{
+			"       ",
+			"       ",
+		},
+		pos: uv.Pos(0, 0),
+	},
+	{
+		name: "DECIC Cursor Outside Left/Right Margins",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;1H",
+			"\x1b[10'}",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+		},
+		pos: uv.Pos(0, 0),
+	},
+	{
+		name: "DECIC Cursor Outside Top/Bottom Margins",
+		w:    7, h: 3,
+		input: []string{
+			"abcdefg\r\nABCDEFG\r\nzyxwvut",
+			"\x1b[2;3r",
+			"\x1b[1;1H",
+			"\x1b['}",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+			"zyxwvut",
+		},
+		pos: uv.Pos(0, 0),
+	},
+
+	// Delete Column (DECDC)
+	{
+		name: "DECDC Default Count",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[1;2H",
+			"\x1b['~",
+		},
+		want: []string{
+			"acdefg ",
+			"ACDEFG ",
+		},
+		pos: uv.Pos(1, 0),
+	},
+	{
+		name: "DECDC Zero Count",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[1;2H",
+			"\x1b[0'~",
+		},
+		want: []string{
+			"acdefg ",
+			"ACDEFG ",
+		},
+		pos: uv.Pos(1, 0),
+	},
+	{
+		name: "DECDC Explicit Count Affects All Lines",
+		w:    7, h: 3,
+		input: []string{
+			"abcdefg\r\nABCDEFG\r\nzyxwvut",
+			"\x1b[2;2H",
+			"\x1b[2'~",
+		},
+		want: []string{
+			"adefg  ",
+			"ADEFG  ",
+			"zwvut  ",
+		},
+		pos: uv.Pos(1, 1),
+	},
+	{
+		name: "DECDC Top/Bottom Margins",
+		w:    7, h: 4,
+		input: []string{
+			"abcdefg\r\nABCDEFG\r\nzyxwvut\r\nZYXWVUT",
+			"\x1b[2;3r",
+			"\x1b[2;2H",
+			"\x1b[2'~",
+		},
+		want: []string{
+			"abcdefg",
+			"ADEFG  ",
+			"zwvut  ",
+			"ZYXWVUT",
+		},
+		pos: uv.Pos(1, 1),
+	},
+	{
+		name: "DECDC Left/Right Margins",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;3H",
+			"\x1b['~",
+		},
+		want: []string{
+			"abde fg",
+			"ABDE FG",
+		},
+		pos: uv.Pos(2, 0),
+	},
+	{
+		name: "DECDC Count Beyond Margin",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;3H",
+			"\x1b[99'~",
+		},
+		want: []string{
+			"ab   fg",
+			"AB   FG",
+		},
+		pos: uv.Pos(2, 0),
+	},
+	{
+		name: "DECDC Count Beyond Screen",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[1;3H",
+			"\x1b[99'~",
+		},
+		want: []string{
+			"ab     ",
+			"AB     ",
+		},
+		pos: uv.Pos(2, 0),
+	},
+	{
+		name: "DECDC Cursor Outside Left/Right Margins",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;1H",
+			"\x1b[10'~",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+		},
+		pos: uv.Pos(0, 0),
+	},
+	{
+		name: "DECDC Cursor Outside Top/Bottom Margins",
+		w:    7, h: 3,
+		input: []string{
+			"abcdefg\r\nABCDEFG\r\nzyxwvut",
+			"\x1b[2;3r",
+			"\x1b[1;1H",
+			"\x1b['~",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+			"zyxwvut",
+		},
+		pos: uv.Pos(0, 0),
+	},
+
+	// Scroll Left (SL)
+	{
+		name: "SL Default Count",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[ @",
+		},
+		want: []string{
+			"bcdefg ",
+			"BCDEFG ",
+		},
+		pos: uv.Pos(6, 1),
+	},
+	{
+		name: "SL Zero Count",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[0 @",
+		},
+		want: []string{
+			"bcdefg ",
+			"BCDEFG ",
+		},
+		pos: uv.Pos(6, 1),
+	},
+	{
+		name: "SL Explicit Count",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[3 @",
+		},
+		want: []string{
+			"defg   ",
+			"DEFG   ",
+		},
+		pos: uv.Pos(6, 1),
+	},
+	{
+		name: "SL Top/Bottom Margins",
+		w:    7, h: 4,
+		input: []string{
+			"abcdefg\r\nABCDEFG\r\nzyxwvut\r\nZYXWVUT",
+			"\x1b[2;3r",
+			"\x1b[2;1H",
+			"\x1b[2 @",
+		},
+		want: []string{
+			"abcdefg",
+			"CDEFG  ",
+			"xwvut  ",
+			"ZYXWVUT",
+		},
+		pos: uv.Pos(0, 1),
+	},
+	{
+		name: "SL Left/Right Margins",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;3H",
+			"\x1b[ @",
+		},
+		want: []string{
+			"acde fg",
+			"ACDE FG",
+		},
+		pos: uv.Pos(2, 0),
+	},
+	{
+		name: "SL Count Beyond Margins",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;3H",
+			"\x1b[99 @",
+		},
+		want: []string{
+			"a    fg",
+			"A    FG",
+		},
+		pos: uv.Pos(2, 0),
+	},
+	{
+		name: "SL Cursor Outside Margins",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;1H",
+			"\x1b[ @",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+		},
+		pos: uv.Pos(0, 0),
+	},
+
+	// Scroll Right (SR)
+	{
+		name: "SR Default Count",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[ A",
+		},
+		want: []string{
+			" abcdef",
+			" ABCDEF",
+		},
+		pos: uv.Pos(6, 1),
+	},
+	{
+		name: "SR Zero Count",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[0 A",
+		},
+		want: []string{
+			" abcdef",
+			" ABCDEF",
+		},
+		pos: uv.Pos(6, 1),
+	},
+	{
+		name: "SR Explicit Count",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[3 A",
+		},
+		want: []string{
+			"   abcd",
+			"   ABCD",
+		},
+		pos: uv.Pos(6, 1),
+	},
+	{
+		name: "SR Top/Bottom Margins",
+		w:    7, h: 4,
+		input: []string{
+			"abcdefg\r\nABCDEFG\r\nzyxwvut\r\nZYXWVUT",
+			"\x1b[2;3r",
+			"\x1b[2;1H",
+			"\x1b[2 A",
+		},
+		want: []string{
+			"abcdefg",
+			"  ABCDE",
+			"  zyxwv",
+			"ZYXWVUT",
+		},
+		pos: uv.Pos(0, 1),
+	},
+	{
+		name: "SR Left/Right Margins",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;3H",
+			"\x1b[ A",
+		},
+		want: []string{
+			"a bcdfg",
+			"A BCDFG",
+		},
+		pos: uv.Pos(2, 0),
+	},
+	{
+		name: "SR Count Beyond Margins",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;3H",
+			"\x1b[99 A",
+		},
+		want: []string{
+			"a    fg",
+			"A    FG",
+		},
+		pos: uv.Pos(2, 0),
+	},
+	{
+		name: "SR Cursor Outside Margins",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;1H",
+			"\x1b[ A",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+		},
+		pos: uv.Pos(0, 0),
+	},
+
+	// Back Index (DECBI)
+	{
+		name: "DECBI Moves Cursor Back",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[2;5H",
+			"\x1b6",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+		},
+		pos: uv.Pos(3, 1),
+	},
+	{
+		name: "DECBI Inside Margins Moves Cursor Back",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;4H",
+			"\x1b6",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+		},
+		pos: uv.Pos(2, 0),
+	},
+	{
+		name: "DECBI Left Of Margin Moves Cursor Back",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[3;5s",
+			"\x1b[1;2H",
+			"\x1b6",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+		},
+		pos: uv.Pos(0, 0),
+	},
+	{
+		name: "DECBI Left Edge Outside Margins Is Ignored",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[3;5s",
+			"\x1b[1;1H",
+			"\x1b6",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+		},
+		pos: uv.Pos(0, 0),
+	},
+	{
+		name: "DECBI Left Edge Scrolls Screen",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[1;1H",
+			"\x1b6",
+		},
+		want: []string{
+			" abcdef",
+			" ABCDEF",
+		},
+		pos: uv.Pos(0, 0),
+	},
+	{
+		name: "DECBI Left Margin Scrolls Region",
+		w:    7, h: 3,
+		input: []string{
+			"abcdefg\r\nABCDEFG\r\nzyxwvut",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[2;3r",
+			"\x1b[2;2H",
+			"\x1b6",
+		},
+		want: []string{
+			"abcdefg",
+			"A BCDFG",
+			"z yxwut",
+		},
+		pos: uv.Pos(1, 1),
+	},
+	{
+		name: "DECBI Left Margin Outside Top/Bottom Margins Is Ignored",
+		w:    7, h: 3,
+		input: []string{
+			"abcdefg\r\nABCDEFG\r\nzyxwvut",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[2;3r",
+			"\x1b[1;2H",
+			"\x1b6",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+			"zyxwvut",
+		},
+		pos: uv.Pos(1, 0),
+	},
+
+	// Forward Index (DECFI)
+	{
+		name: "DECFI Moves Cursor Forward",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[2;5H",
+			"\x1b9",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+		},
+		pos: uv.Pos(5, 1),
+	},
+	{
+		name: "DECFI Inside Margins Moves Cursor Forward",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[1;3H",
+			"\x1b9",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+		},
+		pos: uv.Pos(3, 0),
+	},
+	{
+		name: "DECFI Right Of Margin Moves Cursor Forward",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[3;5s",
+			"\x1b[1;6H",
+			"\x1b9",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+		},
+		pos: uv.Pos(6, 0),
+	},
+	{
+		name: "DECFI Right Edge Outside Margins Is Ignored",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[?69h",
+			"\x1b[3;5s",
+			"\x1b[1;7H",
+			"\x1b9",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+		},
+		pos: uv.Pos(6, 0),
+	},
+	{
+		name: "DECFI Right Edge Scrolls Screen",
+		w:    7, h: 2,
+		input: []string{
+			"abcdefg\r\nABCDEFG",
+			"\x1b[1;7H",
+			"\x1b9",
+		},
+		want: []string{
+			"bcdefg ",
+			"BCDEFG ",
+		},
+		pos: uv.Pos(6, 0),
+	},
+	{
+		name: "DECFI Right Margin Scrolls Region",
+		w:    7, h: 3,
+		input: []string{
+			"abcdefg\r\nABCDEFG\r\nzyxwvut",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[2;3r",
+			"\x1b[2;5H",
+			"\x1b9",
+		},
+		want: []string{
+			"abcdefg",
+			"ACDE FG",
+			"zxwv ut",
+		},
+		pos: uv.Pos(4, 1),
+	},
+	{
+		name: "DECFI Right Margin Outside Top/Bottom Margins Is Ignored",
+		w:    7, h: 3,
+		input: []string{
+			"abcdefg\r\nABCDEFG\r\nzyxwvut",
+			"\x1b[?69h",
+			"\x1b[2;5s",
+			"\x1b[2;3r",
+			"\x1b[1;5H",
+			"\x1b9",
+		},
+		want: []string{
+			"abcdefg",
+			"ABCDEFG",
+			"zyxwvut",
+		},
+		pos: uv.Pos(4, 0),
+	},
+
 	// Set Top and Bottom Margins [ansi.DECSTBM]
 	{
 		name: "DECSTBM Full Screen Scroll Up",
@@ -1845,6 +2565,35 @@ func TestEraseDisplayKeepsBackground(t *testing.T) {
 				t.Fatalf("cell %d,%d: got %+v, want a blank with a background", x, y, cell)
 			}
 		}
+	}
+}
+
+// The columns the column operations blank take the current background color,
+// and every column they shift is marked as changed.
+func TestColumnOpsBlankAndDamage(t *testing.T) {
+	for _, tc := range []struct {
+		name, cursor, seq string
+		blank             int
+	}{
+		{"DECIC", "\x1b[1;3H", "\x1b['}", 2},
+		{"DECDC", "\x1b[1;3H", "\x1b['~", 5},
+		{"SL", "\x1b[1;3H", "\x1b[ @", 5},
+		{"SR", "\x1b[1;3H", "\x1b[ A", 1},
+		{"DECBI", "\x1b[1;2H", "\x1b6", 1},
+		{"DECFI", "\x1b[1;6H", "\x1b9", 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			term := newTestTerminal(t, 6, 1)
+			term.WriteString("abcdef\x1b[?69h\x1b[2;6s" + tc.cursor)
+			term.scr.ClearTouched()
+			term.WriteString("\x1b[44m" + tc.seq)
+			if cell := term.CellAt(tc.blank, 0); cell.Content != " " || cell.Style.Bg == nil {
+				t.Errorf("cell %d: got %+v, want a blank with a background", tc.blank, cell)
+			}
+			if got := term.scr.Touched()[0]; got == nil || got.LastCell != 6 {
+				t.Errorf("touched: got %+v, want cells up to the right margin", got)
+			}
+		})
 	}
 }
 

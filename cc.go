@@ -52,6 +52,30 @@ func (e *Emulator) reverseIndex() {
 	}
 }
 
+// backIndex moves the cursor back one column. At the left margin, it scrolls
+// the scroll region right one column instead. This performs the same function
+// as DECBI.
+func (e *Emulator) backIndex() {
+	x, _ := e.scr.CursorPosition()
+	if scroll := e.scr.ScrollRegion(); x == scroll.Min.X {
+		e.scr.shiftColumns(x, 1, false)
+	} else {
+		e.moveCursor(-1, 0)
+	}
+}
+
+// forwardIndex moves the cursor forward one column. At the right margin, it
+// scrolls the scroll region left one column instead. This performs the same
+// function as DECFI.
+func (e *Emulator) forwardIndex() {
+	x, _ := e.scr.CursorPosition()
+	if scroll := e.scr.ScrollRegion(); x == scroll.Max.X-1 {
+		e.scr.shiftColumns(scroll.Min.X, 1, true)
+	} else {
+		e.moveCursor(1, 0)
+	}
+}
+
 // backspace moves the cursor back one cell, if possible.
 func (e *Emulator) backspace() {
 	// This acts like [ansi.CUB]

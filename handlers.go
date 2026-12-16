@@ -354,6 +354,12 @@ func (e *Emulator) registerDefaultEscHandlers() {
 		return true
 	})
 
+	e.RegisterEscHandler('6', func() bool {
+		// Back Index (DECBI)
+		e.backIndex()
+		return true
+	})
+
 	e.RegisterEscHandler('7', func() bool {
 		// Save Cursor [ansi.DECSC]
 		e.scr.SaveCursor()
@@ -363,6 +369,12 @@ func (e *Emulator) registerDefaultEscHandlers() {
 	e.RegisterEscHandler('8', func() bool {
 		// Restore Cursor [ansi.DECRC]
 		e.scr.RestoreCursor()
+		return true
+	})
+
+	e.RegisterEscHandler('9', func() bool {
+		// Forward Index (DECFI)
+		e.forwardIndex()
 		return true
 	})
 
@@ -459,6 +471,34 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		// Insert Character [ansi.ICH]
 		n, _, _ := params.Param(0, 1)
 		e.scr.InsertCell(n)
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command(0, ' ', '@'), func(params ansi.Params) bool {
+		// Scroll Left (SL)
+		n, _, _ := params.Param(0, 1)
+		e.scr.shiftColumns(e.scr.ScrollRegion().Min.X, max(n, 1), true)
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command(0, ' ', 'A'), func(params ansi.Params) bool {
+		// Scroll Right (SR)
+		n, _, _ := params.Param(0, 1)
+		e.scr.shiftColumns(e.scr.ScrollRegion().Min.X, max(n, 1), false)
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command(0, '\'', '}'), func(params ansi.Params) bool {
+		// Insert Column (DECIC)
+		n, _, _ := params.Param(0, 1)
+		e.scr.shiftColumns(e.scr.cur.X, max(n, 1), false)
+		return true
+	})
+
+	e.RegisterCsiHandler(ansi.Command(0, '\'', '~'), func(params ansi.Params) bool {
+		// Delete Column (DECDC)
+		n, _, _ := params.Param(0, 1)
+		e.scr.shiftColumns(e.scr.cur.X, max(n, 1), true)
 		return true
 	})
 

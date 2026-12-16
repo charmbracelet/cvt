@@ -368,6 +368,28 @@ func (s *Screen) DeleteCell(n int) {
 	s.markUsed(y, s.buf.Width())
 }
 
+// shiftColumns shifts the columns of every line of the scroll region from
+// column x to the right margin by n. If left is true it deletes the columns at
+// x, filling the right margin with blank cells. Otherwise, it inserts blank
+// columns at x, dropping the ones pushed past the right margin. This has no
+// effect if the cursor is outside the scroll region.
+func (s *Screen) shiftColumns(x, n int, left bool) {
+	if n <= 0 || !s.cur.In(s.scroll) {
+		return
+	}
+
+	blank := s.blankCell()
+	for y := s.scroll.Min.Y; y < s.scroll.Max.Y; y++ {
+		if left {
+			s.buf.DeleteCellArea(x, y, n, blank, s.scroll)
+		} else {
+			s.buf.InsertCellArea(x, y, n, blank, s.scroll)
+		}
+		s.markUsed(y, s.buf.Width())
+	}
+	s.touchArea(uv.Rect(x, s.scroll.Min.Y, s.scroll.Max.X-x, s.scroll.Dy()))
+}
+
 // ScrollUp scrolls the content up n lines within the given region. Lines
 // scrolled past the top margin are lost. This is equivalent to [ansi.SU] which
 // moves the cursor to the top margin and performs a [ansi.DL] operation.
