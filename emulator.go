@@ -21,8 +21,9 @@ type Logger interface {
 type Emulator struct {
 	handlers
 
-	// The terminal's indexed 256 colors.
-	colors [256]color.Color
+	// The terminal's indexed 256 colors, and the ones programs set with OSC 4,
+	// which win until OSC 104 or a reset.
+	colors, oscColors [256]color.Color
 
 	// Both main and alt screens and a pointer to the currently active screen.
 	scrs [2]Screen
@@ -470,12 +471,16 @@ func (e *Emulator) SetDefaultCursorColor(c color.Color) {
 }
 
 // IndexedColor returns a terminal's indexed color. An indexed color is a color
-// between 0 and 255.
+// between 0 and 255. A color the program set with OSC 4 wins over the one set
+// with [Emulator.SetIndexedColor].
 func (e *Emulator) IndexedColor(i int) color.Color {
 	if i < 0 || i > 255 {
 		return nil
 	}
 
+	if c := e.oscColors[i]; c != nil {
+		return c
+	}
 	c := e.colors[i]
 	if c == nil {
 		// Return the default color.
@@ -486,7 +491,8 @@ func (e *Emulator) IndexedColor(i int) color.Color {
 }
 
 // SetIndexedColor sets a terminal's indexed color.
-// The index must be between 0 and 255.
+// The index must be between 0 and 255. Programs can override it with OSC 4
+// until they reset it with OSC 104 or reset the terminal.
 func (e *Emulator) SetIndexedColor(i int, c color.Color) {
 	if i < 0 || i > 255 {
 		return
