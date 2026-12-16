@@ -127,6 +127,30 @@ func (se *SafeEmulator) SetCursorColor(color color.Color) {
 	se.Emulator.SetCursorColor(color)
 }
 
+// SetDefaultForegroundColor sets the default foreground color in a
+// concurrency-safe manner.
+func (se *SafeEmulator) SetDefaultForegroundColor(color color.Color) {
+	se.mu.Lock()
+	defer se.mu.Unlock()
+	se.Emulator.SetDefaultForegroundColor(color)
+}
+
+// SetDefaultBackgroundColor sets the default background color in a
+// concurrency-safe manner.
+func (se *SafeEmulator) SetDefaultBackgroundColor(color color.Color) {
+	se.mu.Lock()
+	defer se.mu.Unlock()
+	se.Emulator.SetDefaultBackgroundColor(color)
+}
+
+// SetDefaultCursorColor sets the default cursor color in a concurrency-safe
+// manner.
+func (se *SafeEmulator) SetDefaultCursorColor(color color.Color) {
+	se.mu.Lock()
+	defer se.mu.Unlock()
+	se.Emulator.SetDefaultCursorColor(color)
+}
+
 // SetIndexedColor sets an indexed color in a concurrency-safe manner.
 func (se *SafeEmulator) SetIndexedColor(index int, color color.Color) {
 	se.mu.Lock()
@@ -233,6 +257,20 @@ func (se *SafeEmulator) ScrollbackCellAt(x, y int) *uv.Cell {
 	se.mu.RLock()
 	defer se.mu.RUnlock()
 	return cloneCell(se.Emulator.ScrollbackCellAt(x, y))
+}
+
+// SetCellSize sets the cell size in pixels in a concurrency-safe manner.
+func (se *SafeEmulator) SetCellSize(width, height int) {
+	se.mu.Lock()
+	defer se.mu.Unlock()
+	se.Emulator.SetCellSize(width, height)
+}
+
+// Images returns the images on the active screen in a concurrency-safe manner.
+func (se *SafeEmulator) Images() []ImagePlacement {
+	se.mu.RLock()
+	defer se.mu.RUnlock()
+	return se.Emulator.Images()
 }
 
 // SetScrollbackSize sets the scrollback buffer size in a concurrency-safe manner.

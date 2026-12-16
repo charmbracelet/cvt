@@ -29,16 +29,30 @@ func (e *Emulator) SendKey(k uv.KeyEvent) {
 
 // keySequence returns the bytes a key event sends to the program.
 func (e *Emulator) keySequence(k uv.KeyEvent) string {
+	if seq, ok := e.kittyKeySequence(k); ok {
+		return seq
+	}
+
 	var seq string
 
 	ack := e.isModeSet(ansi.ModeCursorKeys)    // Application cursor keys mode
 	akk := e.isModeSet(ansi.ModeNumericKeypad) // Application keypad keys mode
 
-	//nolint:godox
-	// TODO: Support Kitty, CSI u, and XTerm modifyOtherKeys.
 	switch key := k.(type) {
 	case KeyPressEvent:
+		// Lock modifiers don't change what a key sends.
+		key.Mod &^= uv.ModCapsLock | uv.ModNumLock | uv.ModScrollLock
+
+		if c, ok := keypadNavKeys[key.Code]; ok {
+			key.Code = c
+		} else if key.Code == KeyKpEnter && !akk {
+			key.Code = KeyEnter
+		}
+
 		if s, ok := modifiedKeySeq(key); ok {
+			return s
+		}
+		if s, ok := e.otherKeySeq(key); ok {
 			return s
 		}
 
@@ -51,9 +65,6 @@ func (e *Emulator) keySequence(k uv.KeyEvent) string {
 			return "\x08"
 		case key.Mod&ModCtrl != 0 && key.Mod&ModShift != 0:
 			key.Mod &^= ModShift
-			if key.Code >= 'A' && key.Code <= 'Z' {
-				key.Code += 'a' - 'A'
-			}
 			key.Text = ""
 		}
 
@@ -70,75 +81,18 @@ func (e *Emulator) keySequence(k uv.KeyEvent) string {
 		key.BaseCode = 0
 		key.ShiftedCode = 0
 
-		switch key {
-		// Control keys
-		case KeyPressEvent{Code: KeySpace, Mod: ModCtrl}:
-			seq += "\x00"
-		case KeyPressEvent{Code: 'a', Mod: ModCtrl}:
-			seq += "\x01"
-		case KeyPressEvent{Code: 'b', Mod: ModCtrl}:
-			seq += "\x02"
-		case KeyPressEvent{Code: 'c', Mod: ModCtrl}:
-			seq += "\x03"
-		case KeyPressEvent{Code: 'd', Mod: ModCtrl}:
-			seq += "\x04"
-		case KeyPressEvent{Code: 'e', Mod: ModCtrl}:
-			seq += "\x05"
-		case KeyPressEvent{Code: 'f', Mod: ModCtrl}:
-			seq += "\x06"
-		case KeyPressEvent{Code: 'g', Mod: ModCtrl}:
-			seq += "\x07"
-		case KeyPressEvent{Code: 'h', Mod: ModCtrl}:
-			seq += "\x08"
-		case KeyPressEvent{Code: 'i', Mod: ModCtrl}:
-			seq += "\x09"
-		case KeyPressEvent{Code: 'j', Mod: ModCtrl}:
-			seq += "\x0a"
-		case KeyPressEvent{Code: 'k', Mod: ModCtrl}:
-			seq += "\x0b"
-		case KeyPressEvent{Code: 'l', Mod: ModCtrl}:
-			seq += "\x0c"
-		case KeyPressEvent{Code: 'm', Mod: ModCtrl}:
-			seq += "\x0d"
-		case KeyPressEvent{Code: 'n', Mod: ModCtrl}:
-			seq += "\x0e"
-		case KeyPressEvent{Code: 'o', Mod: ModCtrl}:
-			seq += "\x0f"
-		case KeyPressEvent{Code: 'p', Mod: ModCtrl}:
-			seq += "\x10"
-		case KeyPressEvent{Code: 'q', Mod: ModCtrl}:
-			seq += "\x11"
-		case KeyPressEvent{Code: 'r', Mod: ModCtrl}:
-			seq += "\x12"
-		case KeyPressEvent{Code: 's', Mod: ModCtrl}:
-			seq += "\x13"
-		case KeyPressEvent{Code: 't', Mod: ModCtrl}:
-			seq += "\x14"
-		case KeyPressEvent{Code: 'u', Mod: ModCtrl}:
-			seq += "\x15"
-		case KeyPressEvent{Code: 'v', Mod: ModCtrl}:
-			seq += "\x16"
-		case KeyPressEvent{Code: 'w', Mod: ModCtrl}:
-			seq += "\x17"
-		case KeyPressEvent{Code: 'x', Mod: ModCtrl}:
-			seq += "\x18"
-		case KeyPressEvent{Code: 'y', Mod: ModCtrl}:
-			seq += "\x19"
-		case KeyPressEvent{Code: 'z', Mod: ModCtrl}:
-			seq += "\x1a"
-		case KeyPressEvent{Code: '[', Mod: ModCtrl}:
-			seq += "\x1b"
-		case KeyPressEvent{Code: '\\', Mod: ModCtrl}:
-			seq += "\x1c"
-		case KeyPressEvent{Code: ']', Mod: ModCtrl}:
-			seq += "\x1d"
-		case KeyPressEvent{Code: '^', Mod: ModCtrl}:
-			seq += "\x1e"
-		case KeyPressEvent{Code: '_', Mod: ModCtrl}:
-			seq += "\x1f"
+		if key.Mod == ModCtrl {
+			if c, ok := ctrlChar(key.Code); ok {
+				return seq + string(c)
+			}
+		}
 
+		switch key {
 		case KeyPressEvent{Code: KeyEnter}:
 			seq += "\r"
+			if e.lineFeedNewLine {
+				seq += "\n"
+			}
 		case KeyPressEvent{Code: KeyTab}:
 			seq += "\t"
 		case KeyPressEvent{Code: KeyBackspace}:
@@ -176,9 +130,23 @@ func (e *Emulator) keySequence(k uv.KeyEvent) string {
 		case KeyPressEvent{Code: KeyDelete}:
 			seq += "\x1b[3~"
 		case KeyPressEvent{Code: KeyHome}:
-			seq += "\x1b[H"
+			if ack {
+				seq += "\x1bOH"
+			} else {
+				seq += "\x1b[H"
+			}
 		case KeyPressEvent{Code: KeyEnd}:
-			seq += "\x1b[F"
+			if ack {
+				seq += "\x1bOF"
+			} else {
+				seq += "\x1b[F"
+			}
+		case KeyPressEvent{Code: KeyBegin}:
+			if ack {
+				seq += "\x1bOE"
+			} else {
+				seq += "\x1b[E"
+			}
 		case KeyPressEvent{Code: KeyPgUp}:
 			seq += "\x1b[5~"
 		case KeyPressEvent{Code: KeyPgDown}:
@@ -270,11 +238,7 @@ func (e *Emulator) keySequence(k uv.KeyEvent) string {
 				seq += "9"
 			}
 		case KeyPressEvent{Code: KeyKpEnter}:
-			if akk {
-				seq += "\x1bOM"
-			} else {
-				seq += "\r"
-			}
+			seq += "\x1bOM"
 		case KeyPressEvent{Code: KeyKpEqual}:
 			if akk {
 				seq += "\x1bOX"
@@ -311,6 +275,12 @@ func (e *Emulator) keySequence(k uv.KeyEvent) string {
 			} else {
 				seq += "."
 			}
+		case KeyPressEvent{Code: KeyKpDivide}:
+			if akk {
+				seq += "\x1bOo"
+			} else {
+				seq += "/"
+			}
 
 		case KeyPressEvent{Code: KeyTab, Mod: ModShift}:
 			seq += "\x1b[Z"
@@ -323,12 +293,50 @@ func (e *Emulator) keySequence(k uv.KeyEvent) string {
 			switch {
 			case key.Text != "" && key.Mod&ModCtrl == 0:
 				seq += key.Text
-			case key.Text == "" && key.Mod == 0:
+			case key.Text == "" && key.Mod == 0 && key.Code < KeyExtended:
 				seq += string(key.Code)
+			default:
+				// The key has no encoding, so it doesn't send the Alt prefix
+				// alone either.
+				return ""
 			}
 		}
 	}
 	return seq
+}
+
+// keypadNavKeys maps the keypad cursor and editing keys to the main keys they
+// encode as.
+var keypadNavKeys = map[rune]rune{
+	KeyKpUp:     KeyUp,
+	KeyKpDown:   KeyDown,
+	KeyKpLeft:   KeyLeft,
+	KeyKpRight:  KeyRight,
+	KeyKpPgUp:   KeyPgUp,
+	KeyKpPgDown: KeyPgDown,
+	KeyKpHome:   KeyHome,
+	KeyKpEnd:    KeyEnd,
+	KeyKpInsert: KeyInsert,
+	KeyKpDelete: KeyDelete,
+	KeyKpBegin:  KeyBegin,
+}
+
+// ctrlChar returns the control character xterm sends for Ctrl pressed with r.
+// It reports false if r has no control character.
+func ctrlChar(r rune) (rune, bool) {
+	switch {
+	case r == ' ' || r == '2':
+		return 0, true
+	case r == '/':
+		return 0x1f, true
+	case r == '8' || r == '?':
+		return 0x7f, true
+	case r >= '3' && r <= '7':
+		return r - '3' + 0x1b, true
+	case r >= '@' && r <= '~':
+		return r & 0x1f, true
+	}
+	return 0, false
 }
 
 // modifiedKeySeq returns the xterm sequence for a cursor, editing, or
@@ -365,6 +373,8 @@ func modifiedKeySeq(key KeyPressEvent) (string, bool) {
 		final = 'H'
 	case KeyEnd:
 		final = 'F'
+	case KeyBegin:
+		final = 'E'
 	case KeyF1:
 		final = 'P'
 	case KeyF2:
