@@ -172,6 +172,29 @@ func TestScrollback(t *testing.T) {
 	})
 }
 
+func TestScrollbackScrollRegion(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  int
+	}{
+		{"scroll in a region at the top", "a\r\nb\r\nc\r\nd\r\ne\x1b[1;4r\x1b[4;1H\n", 1},
+		{"scroll in a region below the top", "a\r\nb\r\nc\r\nd\r\ne\x1b[2;4r\x1b[4;1H\n", 0},
+		{"scroll up in a region below the top", "a\r\nb\r\nc\r\nd\r\ne\x1b[2;4r\x1b[S", 0},
+		{"delete line at the top", "a\r\nb\x1b[1;1H\x1b[M", 1},
+		{"delete line at the top of a region below the top", "a\r\nb\r\nc\x1b[2;4r\x1b[2;1H\x1b[M", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := NewEmulator(10, 5)
+			_, _ = e.WriteString(tt.input)
+			if got := e.ScrollbackLen(); got != tt.want {
+				t.Errorf("ScrollbackLen() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestScrollbackSink(t *testing.T) {
 	e := NewEmulator(10, 3)
 
