@@ -831,6 +831,43 @@ var cases = []struct {
 		pos:  uv.Pos(1, 0),
 	},
 	{
+		name: "DCH Outside Top/Bottom Margins",
+		w:    8, h: 3,
+		input: []string{
+			"ABC123",
+			"\x1b[2;3r", // top/bottom margins, cursor home
+			"\x1b[P",
+		},
+		want: []string{"BC123   ", "        ", "        "},
+		pos:  uv.Pos(0, 0),
+	},
+	{
+		name: "ICH Outside Top/Bottom Margins",
+		w:    8, h: 3,
+		input: []string{
+			"ABC123",
+			"\x1b[2;3r", // top/bottom margins, cursor home
+			"\x1b[@",
+		},
+		want: []string{" ABC123 ", "        ", "        "},
+		pos:  uv.Pos(0, 0),
+	},
+	{
+		name: "DECLRMM Reset Clears Left/Right Margins",
+		w:    8, h: 1,
+		input: []string{
+			"ABC123",
+			"\x1b[?69h", // enable left/right margins
+			"\x1b[3;5s", // scroll region left/right
+			"\x1b[?69l", // disable left/right margins
+			"\x1b[2G",
+			"\x1b[P",
+			"\x1b[8C", // not stopped by the old right margin
+		},
+		want: []string{"AC123   "},
+		pos:  uv.Pos(7, 0),
+	},
+	{
 		name: "DCH Inside Left/Right Scroll Region",
 		w:    8, h: 1,
 		input: []string{
