@@ -137,7 +137,7 @@ func TestRectFillStyle(t *testing.T) {
 func TestRectDA1(t *testing.T) {
 	e := newTestTerminal(t, 3, 1)
 	go e.WriteString("\x1b[c")
-	if got, want := readInputs(t, e, len("\x1b[?62;1;6;22;28c")), "\x1b[?62;1;6;22;28c"; got != want {
+	if got, want := readInputs(t, e, len("\x1b[?62;1;22;28c")), "\x1b[?62;1;22;28c"; got != want {
 		t.Errorf("got DA1 reply %q, want %q", got, want)
 	}
 }

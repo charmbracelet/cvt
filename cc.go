@@ -34,6 +34,13 @@ func (e *Emulator) index() {
 	e.atPhantom = false
 }
 
+// nextLine moves the cursor to the first column of the next line, scrolling up
+// if necessary.
+func (e *Emulator) nextLine() {
+	e.index()
+	e.carriageReturn()
+}
+
 // horizontalTabSet sets a horizontal tab stop at the current cursor position.
 func (e *Emulator) horizontalTabSet() {
 	x, _ := e.scr.CursorPosition()
@@ -49,6 +56,30 @@ func (e *Emulator) reverseIndex() {
 		e.scr.ScrollDown(1)
 	} else {
 		e.scr.moveCursor(0, -1)
+	}
+}
+
+// backIndex moves the cursor back one column. At the left margin, it scrolls
+// the scroll region right one column instead. This performs the same function
+// as DECBI.
+func (e *Emulator) backIndex() {
+	x, _ := e.scr.CursorPosition()
+	if scroll := e.scr.ScrollRegion(); x == scroll.Min.X {
+		e.scr.shiftColumns(x, 1, false)
+	} else {
+		e.moveCursor(-1, 0)
+	}
+}
+
+// forwardIndex moves the cursor forward one column. At the right margin, it
+// scrolls the scroll region left one column instead. This performs the same
+// function as DECFI.
+func (e *Emulator) forwardIndex() {
+	x, _ := e.scr.CursorPosition()
+	if scroll := e.scr.ScrollRegion(); x == scroll.Max.X-1 {
+		e.scr.shiftColumns(scroll.Min.X, 1, true)
+	} else {
+		e.moveCursor(1, 0)
 	}
 }
 
