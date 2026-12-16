@@ -509,27 +509,21 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 	e.RegisterCsiHandler('G', func(params ansi.Params) bool {
 		// Cursor Horizontal Absolute [ansi.CHA]
 		n, _, _ := params.Param(0, 1)
-		_, y := e.scr.CursorPosition()
-		e.setCursor(n-1, y)
+		_, y := e.cursorPosition()
+		e.setCursorPosition(max(n, 1)-1, y)
 		return true
 	})
 
-	e.RegisterCsiHandler('H', func(params ansi.Params) bool {
-		// Cursor Position [ansi.CUP]
-		width, height := e.Width(), e.Height()
+	cup := func(params ansi.Params) bool {
+		// Cursor Position [ansi.CUP] and Horizontal and Vertical Position
+		// [ansi.HVP]
 		row, _, _ := params.Param(0, 1)
 		col, _, _ := params.Param(1, 1)
-		if row < 1 {
-			row = 1
-		}
-		if col < 1 {
-			col = 1
-		}
-		y := min(height-1, row-1)
-		x := min(width-1, col-1)
-		e.setCursorPosition(x, y)
+		e.setCursorPosition(max(col, 1)-1, max(row, 1)-1)
 		return true
-	})
+	}
+	e.RegisterCsiHandler('H', cup)
+	e.RegisterCsiHandler('f', cup)
 
 	e.RegisterCsiHandler('I', func(params ansi.Params) bool {
 		// Cursor Horizontal Tabulation [ansi.CHT]
@@ -663,18 +657,16 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 	e.RegisterCsiHandler('`', func(params ansi.Params) bool {
 		// Horizontal Position Absolute [ansi.HPA]
 		n, _, _ := params.Param(0, 1)
-		width := e.Width()
-		_, y := e.scr.CursorPosition()
-		e.setCursorPosition(min(width-1, n-1), y)
+		_, y := e.cursorPosition()
+		e.setCursorPosition(max(n, 1)-1, y)
 		return true
 	})
 
 	e.RegisterCsiHandler('a', func(params ansi.Params) bool {
 		// Horizontal Position Relative [ansi.HPR]
 		n, _, _ := params.Param(0, 1)
-		width := e.Width()
-		x, y := e.scr.CursorPosition()
-		e.setCursorPosition(min(width-1, x+n), y)
+		x, y := e.cursorPosition()
+		e.setCursorPosition(x+max(n, 1), y)
 		return true
 	})
 
@@ -721,29 +713,16 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 	e.RegisterCsiHandler('d', func(params ansi.Params) bool {
 		// Vertical Position Absolute [ansi.VPA]
 		n, _, _ := params.Param(0, 1)
-		height := e.Height()
-		x, _ := e.scr.CursorPosition()
-		e.setCursorPosition(x, min(height-1, n-1))
+		x, _ := e.cursorPosition()
+		e.setCursorPosition(x, max(n, 1)-1)
 		return true
 	})
 
 	e.RegisterCsiHandler('e', func(params ansi.Params) bool {
 		// Vertical Position Relative [ansi.VPR]
 		n, _, _ := params.Param(0, 1)
-		height := e.Height()
-		x, y := e.scr.CursorPosition()
-		e.setCursorPosition(x, min(height-1, y+n))
-		return true
-	})
-
-	e.RegisterCsiHandler('f', func(params ansi.Params) bool {
-		// Horizontal and Vertical Position [ansi.HVP]
-		width, height := e.Width(), e.Height()
-		row, _, _ := params.Param(0, 1)
-		col, _, _ := params.Param(1, 1)
-		y := min(height-1, row-1)
-		x := min(width-1, col-1)
-		e.setCursor(x, y)
+		x, y := e.cursorPosition()
+		e.setCursorPosition(x, y+max(n, 1))
 		return true
 	})
 

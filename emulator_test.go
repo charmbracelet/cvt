@@ -197,7 +197,7 @@ var cases = []struct {
 			"\r",
 			"X",
 		},
-		want: []string{" X A      "},
+		want: []string{" X  A     "},
 		pos:  uv.Pos(2, 0),
 	},
 
@@ -1944,5 +1944,100 @@ func BenchmarkNewEmulator(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		_ = NewEmulator(120, 40)
+	}
+}
+
+// Cursor positioning sequences are relative to the margins in origin mode and
+// absolute otherwise. The margins are rows 3 to 6 and columns 4 to 8 of a 10x8
+// screen.
+func TestCursorPositionOriginMode(t *testing.T) {
+	const (
+		rows    = "\x1b[3;6r"
+		columns = "\x1b[?69h\x1b[4;8s"
+		origin  = "\x1b[?6h"
+		both    = rows + columns + origin
+		rowsDOM = rows + origin
+		absolut = rows + columns
+		outside = "\x1b[1;1H\x1b7" + both + "\x1b8" // cursor above and left of the margins
+	)
+	tests := []struct {
+		name  string
+		input string
+		pos   uv.Position
+	}{
+		{"CUP origin", both + "\x1b[2;3H", uv.Pos(5, 3)},
+		{"CUP origin default", both + "\x1b[2;3H\x1b[H", uv.Pos(3, 2)},
+		{"CUP origin zero", both + "\x1b[2;3H\x1b[0;0H", uv.Pos(3, 2)},
+		{"CUP origin oversized", both + "\x1b[99;99H", uv.Pos(7, 5)},
+		{"CUP origin rows only", rowsDOM + "\x1b[2;3H", uv.Pos(2, 3)},
+		{"CUP origin rows only oversized", rowsDOM + "\x1b[99;99H", uv.Pos(9, 5)},
+		{"CUP absolute", absolut + "\x1b[2;3H", uv.Pos(2, 1)},
+		{"CUP absolute oversized", absolut + "\x1b[99;99H", uv.Pos(9, 7)},
+		{"HVP origin", both + "\x1b[2;3f", uv.Pos(5, 3)},
+		{"HVP origin default", both + "\x1b[2;3H\x1b[f", uv.Pos(3, 2)},
+		{"HVP origin zero", both + "\x1b[2;3H\x1b[0;0f", uv.Pos(3, 2)},
+		{"HVP origin oversized", both + "\x1b[99;99f", uv.Pos(7, 5)},
+		{"HVP origin rows only", rowsDOM + "\x1b[2;3f", uv.Pos(2, 3)},
+		{"HVP absolute", absolut + "\x1b[2;3f", uv.Pos(2, 1)},
+		{"HVP absolute oversized", absolut + "\x1b[99;99f", uv.Pos(9, 7)},
+
+		{"CHA origin", both + "\x1b[3;3H\x1b[3G", uv.Pos(5, 4)},
+		{"CHA origin first", both + "\x1b[3;3H\x1b[1G", uv.Pos(3, 4)},
+		{"CHA origin default", both + "\x1b[3;3H\x1b[G", uv.Pos(3, 4)},
+		{"CHA origin zero", both + "\x1b[3;3H\x1b[0G", uv.Pos(3, 4)},
+		{"CHA origin oversized", both + "\x1b[3;3H\x1b[99G", uv.Pos(7, 4)},
+		{"CHA origin rows only", rowsDOM + "\x1b[3;3H\x1b[99G", uv.Pos(9, 4)},
+		{"CHA absolute", absolut + "\x1b[4;5H\x1b[2G", uv.Pos(1, 3)},
+		{"CHA absolute zero", absolut + "\x1b[4;5H\x1b[0G", uv.Pos(0, 3)},
+		{"CHA absolute oversized", absolut + "\x1b[4;5H\x1b[99G", uv.Pos(9, 3)},
+
+		{"HPA origin", both + "\x1b[3;3H\x1b[3`", uv.Pos(5, 4)},
+		{"HPA origin first", both + "\x1b[3;3H\x1b[1`", uv.Pos(3, 4)},
+		{"HPA origin default", both + "\x1b[3;3H\x1b[`", uv.Pos(3, 4)},
+		{"HPA origin zero", both + "\x1b[3;3H\x1b[0`", uv.Pos(3, 4)},
+		{"HPA origin oversized", both + "\x1b[3;3H\x1b[99`", uv.Pos(7, 4)},
+		{"HPA origin rows only", rowsDOM + "\x1b[3;3H\x1b[99`", uv.Pos(9, 4)},
+		{"HPA absolute", absolut + "\x1b[4;5H\x1b[2`", uv.Pos(1, 3)},
+		{"HPA absolute oversized", absolut + "\x1b[4;5H\x1b[99`", uv.Pos(9, 3)},
+
+		{"VPA origin", both + "\x1b[3;3H\x1b[3d", uv.Pos(5, 4)},
+		{"VPA origin first", both + "\x1b[3;3H\x1b[1d", uv.Pos(5, 2)},
+		{"VPA origin default", both + "\x1b[3;3H\x1b[d", uv.Pos(5, 2)},
+		{"VPA origin zero", both + "\x1b[3;3H\x1b[0d", uv.Pos(5, 2)},
+		{"VPA origin oversized", both + "\x1b[3;3H\x1b[99d", uv.Pos(5, 5)},
+		{"VPA absolute", absolut + "\x1b[4;5H\x1b[2d", uv.Pos(4, 1)},
+		{"VPA absolute oversized", absolut + "\x1b[4;5H\x1b[99d", uv.Pos(4, 7)},
+
+		{"HPR origin", both + "\x1b[3;2H\x1b[2a", uv.Pos(6, 4)},
+		{"HPR origin default", both + "\x1b[3;2H\x1b[a", uv.Pos(5, 4)},
+		{"HPR origin zero", both + "\x1b[3;2H\x1b[0a", uv.Pos(5, 4)},
+		{"HPR origin oversized", both + "\x1b[3;2H\x1b[99a", uv.Pos(7, 4)},
+		{"HPR origin rows only", rowsDOM + "\x1b[3;2H\x1b[2a", uv.Pos(3, 4)},
+		{"HPR absolute", absolut + "\x1b[4;5H\x1b[2a", uv.Pos(6, 3)},
+		{"HPR absolute oversized", absolut + "\x1b[4;5H\x1b[99a", uv.Pos(9, 3)},
+
+		{"VPR origin", both + "\x1b[2;3H\x1b[1e", uv.Pos(5, 4)},
+		{"VPR origin default", both + "\x1b[2;3H\x1b[e", uv.Pos(5, 4)},
+		{"VPR origin zero", both + "\x1b[2;3H\x1b[0e", uv.Pos(5, 4)},
+		{"VPR origin oversized", both + "\x1b[2;3H\x1b[99e", uv.Pos(5, 5)},
+		{"VPR absolute", absolut + "\x1b[4;5H\x1b[2e", uv.Pos(4, 5)},
+		{"VPR absolute oversized", absolut + "\x1b[4;5H\x1b[99e", uv.Pos(4, 7)},
+
+		{"CHA origin outside", outside + "\x1b[1G", uv.Pos(3, 0)},
+		{"HPA origin outside", outside + "\x1b[2`", uv.Pos(4, 0)},
+		{"VPA origin outside", outside + "\x1b[2d", uv.Pos(0, 3)},
+		{"HPR origin outside", outside + "\x1b[1a", uv.Pos(1, 0)},
+		{"HPR origin outside oversized", outside + "\x1b[99a", uv.Pos(7, 0)},
+		{"VPR origin outside", outside + "\x1b[1e", uv.Pos(0, 1)},
+		{"VPR origin outside oversized", outside + "\x1b[99e", uv.Pos(0, 5)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			term := newTestTerminal(t, 10, 8)
+			term.WriteString(tt.input)
+			if pos := term.CursorPosition(); pos != tt.pos {
+				t.Errorf("cursor position doesn't match: want %v, got %v", tt.pos, pos)
+			}
+		})
 	}
 }
