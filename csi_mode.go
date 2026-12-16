@@ -40,6 +40,7 @@ func (e *Emulator) setAltScreenMode(on bool) {
 		// Already in alternate screen mode, or normal screen, do nothing.
 		return
 	}
+	style, steady := e.scr.cur.Style, e.scr.cur.Steady
 	if on {
 		if w, h := e.scrs[0].Width(), e.scrs[0].Height(); e.scrs[1].Width() != w || e.scrs[1].Height() != h {
 			e.scrs[1].Resize(w, h)
@@ -47,7 +48,6 @@ func (e *Emulator) setAltScreenMode(on bool) {
 		e.scr = &e.scrs[1]
 		e.scrs[1].cur = e.scrs[0].cur
 		e.scr.Clear()
-		e.scr.ClearTouched()
 		e.setCursor(0, 0)
 	} else {
 		e.scr = &e.scrs[0]
@@ -57,6 +57,9 @@ func (e *Emulator) setAltScreenMode(on bool) {
 	}
 	if e.cb.CursorVisibility != nil {
 		e.cb.CursorVisibility(!e.scr.cur.Hidden)
+	}
+	if e.cb.CursorStyle != nil && (e.scr.cur.Style != style || e.scr.cur.Steady != steady) {
+		e.cb.CursorStyle(e.scr.cur.Style, !e.scr.cur.Steady)
 	}
 }
 
@@ -81,6 +84,13 @@ func (e *Emulator) setMode(mode ansi.Mode, setting ansi.ModeSetting) {
 	switch mode {
 	case ansi.ModeTextCursorEnable:
 		e.scr.setCursorHidden(!setting.IsSet())
+	case ansi.ModeLeftRightMargin:
+		if !setting.IsSet() {
+			// The left and right margins only apply while the mode is set.
+			for i := range e.scrs {
+				e.scrs[i].setHorizontalMargins(0, e.scrs[i].Width())
+			}
+		}
 	case ansi.ModeAltScreen:
 		e.setAltScreenMode(setting.IsSet())
 	case ansi.ModeSaveCursor:

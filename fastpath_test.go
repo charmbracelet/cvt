@@ -165,13 +165,11 @@ func TestFastPathsMatchReference(t *testing.T) {
 			if diff := compareEmulators(fast, ref); diff != "" {
 				t.Fatalf("seed %d: after writing %q: %s", seed, chunk, diff)
 			}
-			// Changes must be marked as touched wherever the reference marks
-			// them.
-			refMissed := untouchedChanges(ref, refBefore)
-			for cell := range untouchedChanges(fast, before) {
-				if !refMissed[cell] {
-					t.Fatalf("seed %d: after writing %q: cell %v changed but was not touched", seed, chunk, cell)
-				}
+			if missed := untouchedChanges(fast, before); len(missed) > 0 {
+				t.Fatalf("seed %d: after writing %q: cells %v changed but were not touched", seed, chunk, missed)
+			}
+			if missed := untouchedChanges(ref, refBefore); len(missed) > 0 {
+				t.Fatalf("seed %d: after writing %q: reference cells %v changed but were not touched", seed, chunk, missed)
 			}
 			for _, e := range []*Emulator{fast, ref} {
 				if msg := checkUsedBounds(e); msg != "" {
@@ -214,7 +212,7 @@ func untouchedChanges(e *Emulator, before screenSnapshot) map[[2]int]bool {
 	touched := e.scr.Touched()
 	for y := range after.lines {
 		for x := range after.lines[y] {
-			if after.lines[y][x] == before.lines[y][x] {
+			if after.lines[y][x].Equal(&before.lines[y][x]) {
 				continue
 			}
 			if y >= len(touched) || touched[y] == nil ||
