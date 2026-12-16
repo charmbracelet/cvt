@@ -1,5 +1,4 @@
 // Package cvt provides a virtual terminal implementation.
-// SKIP: Fix typecheck errors - function signature mismatches and undefined types
 package cvt
 
 import (
@@ -19,14 +18,14 @@ func (e *Emulator) handleOsc(cmd int, data []byte) {
 }
 
 func (e *Emulator) handleTitle(cmd int, data []byte) {
-	parts := bytes.Split(data, []byte{';'})
-	if len(parts) != 2 {
+	_, text, ok := bytes.Cut(data, []byte{';'})
+	if !ok {
 		// Invalid, ignore
 		return
 	}
+	name := string(text)
 	switch cmd {
 	case 0: // Set window title and icon name
-		name := string(parts[1])
 		e.iconName, e.title = name, name
 		if e.cb.Title != nil {
 			e.cb.Title(name)
@@ -35,13 +34,11 @@ func (e *Emulator) handleTitle(cmd int, data []byte) {
 			e.cb.IconName(name)
 		}
 	case 1: // Set icon name
-		name := string(parts[1])
 		e.iconName = name
 		if e.cb.IconName != nil {
 			e.cb.IconName(name)
 		}
 	case 2: // Set window title
-		name := string(parts[1])
 		e.title = name
 		if e.cb.Title != nil {
 			e.cb.Title(name)
@@ -110,13 +107,13 @@ func (e *Emulator) handleWorkingDirectory(cmd int, data []byte) {
 	}
 
 	// The data is the working directory path.
-	parts := bytes.Split(data, []byte{';'})
-	if len(parts) != 2 {
+	_, text, ok := bytes.Cut(data, []byte{';'})
+	if !ok {
 		// Invalid, ignore
 		return
 	}
 
-	path := string(parts[1])
+	path := string(text)
 	e.cwd = path
 
 	if e.cb.WorkingDirectory != nil {
@@ -125,12 +122,23 @@ func (e *Emulator) handleWorkingDirectory(cmd int, data []byte) {
 }
 
 func (e *Emulator) handleHyperlink(cmd int, data []byte) {
-	parts := bytes.Split(data, []byte{';'})
-	if len(parts) != 3 || cmd != 8 {
+	if cmd != 8 {
 		// Invalid, ignore
 		return
 	}
 
-	e.scr.cur.Link.Params = string(parts[1])
-	e.scr.cur.Link.URL = string(parts[2])
+	// The URI may itself contain semicolons.
+	_, rest, ok := bytes.Cut(data, []byte{';'})
+	if !ok {
+		// Invalid, ignore
+		return
+	}
+	params, uri, ok := bytes.Cut(rest, []byte{';'})
+	if !ok {
+		// Invalid, ignore
+		return
+	}
+
+	e.scr.cur.Link.Params = string(params)
+	e.scr.cur.Link.URL = string(uri)
 }

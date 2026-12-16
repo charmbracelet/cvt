@@ -71,8 +71,20 @@ func (e *Emulator) setCursor(x, y int) {
 	e.atPhantom = false
 }
 
+// cursorPosition returns the cursor position. If [ansi.DECOM] is set, the
+// position is relative to the top-left margins.
+func (e *Emulator) cursorPosition() (x, y int) {
+	x, y = e.scr.CursorPosition()
+	if e.originMode {
+		x -= e.scr.scroll.Min.X
+		y -= e.scr.scroll.Min.Y
+	}
+	return x, y
+}
+
 // setCursorPosition sets the cursor position. This respects [ansi.DECOM],
-// Origin Mode. This performs the same function as [ansi.CUP].
+// Origin Mode, so the position is relative to the top-left margins and the
+// cursor is confined to them. This performs the same function as [ansi.CUP].
 func (e *Emulator) setCursorPosition(x, y int) {
 	e.scr.setCursor(x, y, e.originMode)
 	e.atPhantom = false
