@@ -319,6 +319,16 @@ func (e *Emulator) registerDefaultOscHandlers() {
 		return true
 	})
 
+	for _, cmd := range []int{
+		9,   // Desktop notification and ConEmu commands
+		777, // rxvt-unicode extension commands
+	} {
+		e.RegisterOscHandler(cmd, func(data []byte) bool {
+			e.handleNotify(cmd, data)
+			return true
+		})
+	}
+
 	e.RegisterOscHandler(8, func(data []byte) bool {
 		// Set/Query Hyperlink [ansi.SetHyperlink]
 		e.handleHyperlink(8, data)
