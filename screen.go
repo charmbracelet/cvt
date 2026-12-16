@@ -30,6 +30,10 @@ type Screen struct {
 	// of the work. Every write marks the columns it may change, and anything
 	// unusual marks the whole line.
 	used []int
+	// kittyFlags and kittyStack are the kitty keyboard protocol flags in
+	// effect and the flags saved by pushing, oldest first.
+	kittyFlags int
+	kittyStack []int
 }
 
 // NewScreen creates a new screen.
@@ -53,6 +57,7 @@ func (s *Screen) Reset() {
 	s.saved = Cursor{}
 	s.scroll = s.buf.Bounds()
 	s.buf.Touched = nil
+	s.kittyFlags, s.kittyStack = 0, s.kittyStack[:0]
 }
 
 // Bounds returns the bounds of the screen.
