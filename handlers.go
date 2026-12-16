@@ -836,6 +836,9 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		if param, _, ok := params.Param(0, 0); ok && param > n {
 			n = param
 		}
+		if n > 6 {
+			return false
+		}
 		blink := n == 0 || n%2 == 1
 		style := n / 2
 		if !blink {
