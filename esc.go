@@ -23,7 +23,9 @@ func (e *Emulator) handleEsc(cmd ansi.Cmd) {
 func (e *Emulator) fullReset() {
 	e.scrs[0].Reset()
 	e.scrs[1].Reset()
+	e.upload = nil
 	e.resetTabStops()
+	e.titleStack = nil
 
 	// XXX: Do we reset all modes here? Investigate.
 	e.resetModes()
@@ -31,6 +33,7 @@ func (e *Emulator) fullReset() {
 	e.gl, e.gr = 0, 1
 	e.gsingle = 0
 	e.charsets = [4]CharSet{}
+	clear(e.oscColors[:])
 	e.atPhantom = false
 	e.grapheme = e.grapheme[:0]
 	e.lastChar = 0
