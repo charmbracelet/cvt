@@ -325,6 +325,12 @@ func (e *Emulator) registerDefaultOscHandlers() {
 		return true
 	})
 
+	e.RegisterOscHandler(52, func(data []byte) bool {
+		// Manipulate Selection Data [ansi.SetClipboard]
+		e.handleClipboard(data)
+		return true
+	})
+
 	for _, cmd := range []int{
 		10,  // Set/Query foreground color
 		11,  // Set/Query background color
@@ -693,12 +699,16 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		}
 
 		// Do we fully support VT220?
-		_, _ = io.WriteString(e.pw, ansi.PrimaryDeviceAttributes(
+		attrs := []int{
 			62, // VT220
 			1,  // 132 columns
 			6,  // Selective Erase
 			22, // ANSI color
-		))
+		}
+		if e.cb.WriteClipboard != nil {
+			attrs = append(attrs, 52) // Clipboard access
+		}
+		_, _ = io.WriteString(e.pw, ansi.PrimaryDeviceAttributes(attrs...))
 		return true
 	})
 

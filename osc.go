@@ -4,6 +4,7 @@ package cvt
 
 import (
 	"bytes"
+	"encoding/base64"
 	"image/color"
 	"io"
 
@@ -133,4 +134,35 @@ func (e *Emulator) handleHyperlink(cmd int, data []byte) {
 
 	e.scr.cur.Link.Params = string(parts[1])
 	e.scr.cur.Link.URL = string(parts[2])
+}
+
+func (e *Emulator) handleClipboard(data []byte) {
+	parts := bytes.Split(data, []byte{';'})
+	if len(parts) != 3 {
+		// Invalid, ignore
+		return
+	}
+
+	selection := byte('c')
+	if i := bytes.IndexAny(parts[1], "cpqs01234567"); i >= 0 {
+		selection = parts[1][i]
+	}
+
+	if string(parts[2]) == "?" {
+		if e.cb.ReadClipboard == nil {
+			return
+		}
+		if d, ok := e.cb.ReadClipboard(selection); ok {
+			_, _ = io.WriteString(e.pw, ansi.SetClipboard(selection, string(d)))
+		}
+		return
+	}
+
+	if e.cb.WriteClipboard == nil {
+		return
+	}
+	// An empty payload decodes to empty data, which clears the selection.
+	if d, err := base64.StdEncoding.DecodeString(string(parts[2])); err == nil {
+		e.cb.WriteClipboard(selection, d)
+	}
 }
