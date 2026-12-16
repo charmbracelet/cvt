@@ -62,7 +62,8 @@ func (e *Emulator) SendMouse(m Mouse) {
 }
 
 // mouseSequence returns the bytes a mouse event sends to the program, or
-// nothing when the program hasn't enabled mouse reporting.
+// nothing when the program hasn't enabled mouse reporting. With alternate
+// scroll enabled, the wheel sends cursor keys instead.
 func (e *Emulator) mouseSequence(m Mouse) string {
 	// XXX: Support [Utf8ExtMouseMode] and [UrxvtExtMouseMode].
 	var (
@@ -83,6 +84,15 @@ func (e *Emulator) mouseSequence(m Mouse) string {
 	}
 
 	if mode == nil {
+		_, isWheel := m.(MouseWheel)
+		if !isWheel || !e.IsAltScreen() || !e.isModeSet(modeAlternateScroll) {
+			return ""
+		}
+		if b := m.Mouse().Button; b == MouseWheelUp {
+			return e.keySequence(KeyPressEvent{Code: KeyUp})
+		} else if b == MouseWheelDown {
+			return e.keySequence(KeyPressEvent{Code: KeyDown})
+		}
 		return ""
 	}
 
