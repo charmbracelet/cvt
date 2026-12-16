@@ -1,6 +1,7 @@
 package cvt
 
 import (
+	"fmt"
 	"testing"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -239,6 +240,176 @@ func TestSendKeyControl(t *testing.T) {
 					t.Fatalf("expected %q, got %q", want, got)
 				}
 			})
+		}
+	}
+}
+
+func TestModifyOtherKeysQuery(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"default", "", "\x1b[>4;0m"},
+		{"level 1", "\x1b[>4;1m", "\x1b[>4;1m"},
+		{"level 2", "\x1b[>4;2m", "\x1b[>4;2m"},
+		{"level 2 then 0", "\x1b[>4;2m\x1b[>4;0m", "\x1b[>4;0m"},
+		{"unsupported level", "\x1b[>4;2m\x1b[>4;3m", "\x1b[>4;2m"},
+		{"reset", "\x1b[>4;2m\x1b[>4m", "\x1b[>4;0m"},
+		{"reset with empty value", "\x1b[>4;2m\x1b[>4;m", "\x1b[>4;0m"},
+		{"reset all", "\x1b[>4;2m\x1b[>m", "\x1b[>4;0m"},
+		{"missing resource", "\x1b[>4;2m\x1b[>;1m", "\x1b[>4;2m"},
+		{"disable", "\x1b[>4;2m\x1b[>4n", "\x1b[>4;0m"},
+		{"disable other resources", "\x1b[>4;2m\x1b[>n\x1b[>1n", "\x1b[>4;2m"},
+		{"other resources", "\x1b[>4;2m\x1b[>0;1m\x1b[>1;1m\x1b[>2;1m\x1b[>6;1m\x1b[>7;1m\x1b[>7m", "\x1b[>4;2m"},
+		{"RIS", "\x1b[>4;2m\x1bc", "\x1b[>4;0m"},
+		{"SGR is separate", "\x1b[>4;2m\x1b[4m", "\x1b[>4;2m"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newTestTerminal(t, 20, 5)
+			if _, err := e.WriteString(tt.input); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan string, 1)
+			go func() { done <- readInputs(t, e, len(tt.want)) }()
+			if _, err := e.WriteString("\x1b[?4m"); err != nil {
+				t.Fatal(err)
+			}
+			if got := <-done; got != tt.want {
+				t.Fatalf("expected %q, got %q", tt.want, got)
+			}
+		})
+	}
+}
+
+func TestModifyOtherKeysDoesNotSetSGR(t *testing.T) {
+	e := newTestTerminal(t, 20, 5)
+	if _, err := e.WriteString("\x1b[>4;2mA"); err != nil {
+		t.Fatal(err)
+	}
+	if a := e.CellAt(0, 0).Style.Attrs; a != 0 {
+		t.Fatalf("expected no attributes, got %v", a)
+	}
+}
+
+func TestSendKeyModifyOtherKeys(t *testing.T) {
+	shift := func(code, shifted rune) uv.KeyPressEvent {
+		return uv.KeyPressEvent{Code: code, ShiftedCode: shifted, Text: string(shifted), Mod: ModShift}
+	}
+	with := func(code rune, mod KeyMod) uv.KeyPressEvent {
+		return uv.KeyPressEvent{Code: code, Mod: mod}
+	}
+	text := func(code rune, mod KeyMod) uv.KeyPressEvent {
+		return uv.KeyPressEvent{Code: code, Text: string(code), Mod: mod}
+	}
+
+	// An empty sequence means the key sends nothing.
+	tests := []struct {
+		name       string
+		key        uv.KeyPressEvent
+		l0, l1, l2 string
+	}{
+		{"a", text('a', 0), "a", "a", "a"},
+		{"shift+a", shift('a', 'A'), "A", "A", "\x1b[27;2;65~"},
+		{"shift+1", shift('1', '!'), "!", "!", "!"},
+		{"shift+-", shift('-', '_'), "_", "_", "\x1b[27;2;95~"},
+		{"shift+=", shift('=', '+'), "+", "+", "+"},
+		{"shift+[", shift('[', '{'), "{", "{", "\x1b[27;2;123~"},
+		{"shift+é", shift('é', 'É'), "É", "É", "É"},
+		{"ctrl+a", with('a', ModCtrl), "\x01", "\x01", "\x1b[27;5;97~"},
+		{"ctrl+shift+a", with('a', ModCtrl|ModShift), "\x01", "\x01", "\x1b[27;6;97~"},
+		{
+			"ctrl+shift+a with shifted code",
+			uv.KeyPressEvent{Code: 'a', ShiftedCode: 'A', Mod: ModCtrl | ModShift},
+			"\x01", "\x01", "\x1b[27;6;65~",
+		},
+		{"ctrl+[", with('[', ModCtrl), "\x1b", "\x1b", "\x1b[27;5;91~"},
+		{"ctrl+_", with('_', ModCtrl), "\x1f", "\x1f", "\x1b[27;5;95~"},
+		{"ctrl+1", with('1', ModCtrl), "", "\x1b[27;5;49~", "\x1b[27;5;49~"},
+		{"ctrl+2", with('2', ModCtrl), "\x00", "\x00", "\x1b[27;5;50~"},
+		{"ctrl+8", with('8', ModCtrl), "\x7f", "\x7f", "\x1b[27;5;56~"},
+		{"ctrl+/", with('/', ModCtrl), "\x1f", "\x1f", "\x1b[27;5;47~"},
+		{"ctrl+;", with(';', ModCtrl), "", "\x1b[27;5;59~", "\x1b[27;5;59~"},
+		{"ctrl+é", with('é', ModCtrl), "", "\x1b[27;5;233~", "\x1b[27;5;233~"},
+		{
+			"ctrl+shift+1",
+			uv.KeyPressEvent{Code: '1', ShiftedCode: '!', Mod: ModCtrl | ModShift},
+			"", "\x1b[27;6;33~", "\x1b[27;6;33~",
+		},
+		{"alt+a", text('a', ModAlt), "\x1ba", "\x1ba", "\x1b[27;3;97~"},
+		{"alt+1", text('1', ModAlt), "\x1b1", "\x1b1", "\x1b[27;3;49~"},
+		{
+			"alt+shift+a",
+			uv.KeyPressEvent{Code: 'a', ShiftedCode: 'A', Text: "A", Mod: ModAlt | ModShift},
+			"\x1bA", "\x1bA", "\x1b[27;4;65~",
+		},
+		{"ctrl+alt+a", with('a', ModCtrl|ModAlt), "\x1b\x01", "\x1b\x01", "\x1b[27;7;97~"},
+		{"ctrl+alt+1", with('1', ModCtrl|ModAlt), "", "\x1b[27;5;49~", "\x1b[27;7;49~"},
+		{"meta+a", text('a', ModMeta), "a", "a", "\x1b[27;9;97~"},
+		{"enter", with(KeyEnter, 0), "\r", "\r", "\r"},
+		{"shift+enter", with(KeyEnter, ModShift), "\r", "\x1b[27;2;13~", "\x1b[27;2;13~"},
+		{"ctrl+enter", with(KeyEnter, ModCtrl), "\r", "\x1b[27;5;13~", "\x1b[27;5;13~"},
+		{"alt+enter", with(KeyEnter, ModAlt), "\x1b\r", "\x1b\r", "\x1b[27;3;13~"},
+		{"ctrl+alt+enter", with(KeyEnter, ModCtrl|ModAlt), "\x1b\r", "\x1b\r", "\x1b[27;7;13~"},
+		{"ctrl+alt+shift+enter", with(KeyEnter, ModCtrl|ModAlt|ModShift), "\x1b\r", "\x1b[27;2;13~", "\x1b[27;8;13~"},
+		{"tab", with(KeyTab, 0), "\t", "\t", "\t"},
+		{"shift+tab", with(KeyTab, ModShift), "\x1b[Z", "\x1b[Z", "\x1b[Z"},
+		{"ctrl+tab", with(KeyTab, ModCtrl), "", "\x1b[27;5;9~", "\x1b[27;5;9~"},
+		{"ctrl+shift+tab", with(KeyTab, ModCtrl|ModShift), "", "", "\x1b[27;6;9~"},
+		{"alt+tab", with(KeyTab, ModAlt), "\x1b\t", "\x1b\t", "\x1b[27;3;9~"},
+		{"ctrl+alt+tab", with(KeyTab, ModCtrl|ModAlt), "", "", "\x1b[27;7;9~"},
+		{"alt+shift+tab", with(KeyTab, ModAlt|ModShift), "\x1b\x1b[Z", "\x1b\x1b[Z", "\x1b[27;4;9~"},
+		{"backspace", with(KeyBackspace, 0), "\x7f", "\x7f", "\x7f"},
+		{"shift+backspace", with(KeyBackspace, ModShift), "", "", "\x1b[27;2;127~"},
+		{"ctrl+backspace", with(KeyBackspace, ModCtrl), "\x08", "\x08", "\x08"},
+		{"ctrl+shift+backspace", with(KeyBackspace, ModCtrl|ModShift), "\x08", "\x08", "\x1b[27;6;8~"},
+		{"ctrl+alt+backspace", with(KeyBackspace, ModCtrl|ModAlt), "\x08", "\x08", "\x1b[27;7;8~"},
+		{"alt+backspace", with(KeyBackspace, ModAlt), "\x1b\x7f", "\x1b\x7f", "\x1b[27;3;127~"},
+		{"escape", with(KeyEscape, 0), "\x1b", "\x1b", "\x1b"},
+		{"shift+escape", with(KeyEscape, ModShift), "", "", "\x1b[27;2;27~"},
+		{"ctrl+escape", with(KeyEscape, ModCtrl), "", "", "\x1b[27;5;27~"},
+		{"alt+escape", with(KeyEscape, ModAlt), "\x1b\x1b", "\x1b\x1b", "\x1b[27;3;27~"},
+		{"space", text(KeySpace, 0), " ", " ", " "},
+		{"shift+space", text(KeySpace, ModShift), " ", " ", "\x1b[27;2;32~"},
+		{"ctrl+space", with(KeySpace, ModCtrl), "\x00", "\x00", "\x1b[27;5;32~"},
+		{"alt+space", text(KeySpace, ModAlt), "\x1b ", "\x1b ", "\x1b[27;3;32~"},
+		{"ctrl+left", with(KeyLeft, ModCtrl), "\x1b[1;5D", "\x1b[1;5D", "\x1b[1;5D"},
+		{"ctrl+f5", with(KeyF5, ModCtrl), "\x1b[15;5~", "\x1b[15;5~", "\x1b[15;5~"},
+		{"ctrl+kp1", with(KeyKp1, ModCtrl), "", "", ""},
+		{"alt+kp8", with(KeyKp8, ModAlt), "\x1b8", "\x1b8", "\x1b8"},
+	}
+	for _, tt := range tests {
+		for level, want := range []string{tt.l0, tt.l1, tt.l2} {
+			t.Run(fmt.Sprintf("%s/level %d", tt.name, level), func(t *testing.T) {
+				e := newTestTerminal(t, 20, 5)
+				if _, err := fmt.Fprintf(e, "\x1b[>4;%dm", level); err != nil {
+					t.Fatal(err)
+				}
+				if got := e.keySequence(tt.key); got != want {
+					t.Fatalf("expected %q, got %q", want, got)
+				}
+			})
+		}
+	}
+}
+
+// TestModifyOtherKeysKitty verifies that the kitty keyboard protocol takes
+// over from modifyOtherKeys.
+func TestModifyOtherKeysKitty(t *testing.T) {
+	e := newTestTerminal(t, 20, 5)
+	if _, err := e.WriteString("\x1b[>4;2m\x1b[>1u"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		key  uv.KeyPressEvent
+		want string
+	}{
+		{uv.KeyPressEvent{Code: 'a', ShiftedCode: 'A', Text: "A", Mod: ModShift}, "A"},
+		{uv.KeyPressEvent{Code: 'a', Mod: ModCtrl}, "\x1b[97;5u"},
+	} {
+		if got := e.keySequence(tt.key); got != tt.want {
+			t.Errorf("%v: expected %q, got %q", tt.key, tt.want, got)
 		}
 	}
 }

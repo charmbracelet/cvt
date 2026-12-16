@@ -51,6 +51,8 @@ type Emulator struct {
 
 	// Terminal modes.
 	modes ansi.Modes
+	// The xterm modifyOtherKeys level, from 0 to 2.
+	modifyOtherKeys int
 	// Modes checked for every character or line, kept in step with modes by
 	// setMode so that checking them doesn't cost a map lookup.
 	autoWrap, lineFeedNewLine, originMode, insertMode bool

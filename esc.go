@@ -32,6 +32,7 @@ func (e *Emulator) fullReset() {
 
 	e.gl, e.gr = 0, 1
 	e.gsingle = 0
+	e.modifyOtherKeys = 0
 	e.charsets = [4]CharSet{}
 	clear(e.oscColors[:])
 	e.atPhantom = false

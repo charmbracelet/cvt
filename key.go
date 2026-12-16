@@ -38,8 +38,6 @@ func (e *Emulator) keySequence(k uv.KeyEvent) string {
 	ack := e.isModeSet(ansi.ModeCursorKeys)    // Application cursor keys mode
 	akk := e.isModeSet(ansi.ModeNumericKeypad) // Application keypad keys mode
 
-	//nolint:godox
-	// TODO: Support XTerm modifyOtherKeys.
 	switch key := k.(type) {
 	case KeyPressEvent:
 		// Lock modifiers don't change what a key sends.
@@ -52,6 +50,9 @@ func (e *Emulator) keySequence(k uv.KeyEvent) string {
 		}
 
 		if s, ok := modifiedKeySeq(key); ok {
+			return s
+		}
+		if s, ok := e.otherKeySeq(key); ok {
 			return s
 		}
 
