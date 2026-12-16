@@ -1983,6 +1983,133 @@ var cases = []struct {
 		want: []string{"                       "},
 		pos:  uv.Pos(22, 0),
 	},
+	// Shift Out and Shift In [ansi.SO] [ansi.SI]
+	{
+		name: "SO and SI Switch Between G1 and G0",
+		w:    10, h: 1,
+		input: []string{
+			"\x1b)0", // G1 is DEC special graphics
+			"\x0eqx",
+			"\x0fqx",
+		},
+		want: []string{"─│qx      "},
+		pos:  uv.Pos(4, 0),
+	},
+	// Single Shift 2 and 3 [ansi.SS2] [ansi.SS3]
+	{
+		name: "SS2 Applies to One Character",
+		w:    10, h: 1,
+		input: []string{
+			"\x1b*0", // G2 is DEC special graphics
+			"\x1bNqqq",
+		},
+		want: []string{"─qq       "},
+		pos:  uv.Pos(3, 0),
+	},
+	{
+		name: "SS2 After Printed Characters",
+		w:    10, h: 1,
+		input: []string{
+			"\x1b*0",
+			"qq\x1bNqq",
+		},
+		want: []string{"qq─q      "},
+		pos:  uv.Pos(4, 0),
+	},
+	{
+		name: "SS2 Applies to the Next Write",
+		w:    10, h: 1,
+		input: []string{
+			"\x1b*0",
+			"\x1bN",
+			"qq",
+		},
+		want: []string{"─q        "},
+		pos:  uv.Pos(2, 0),
+	},
+	{
+		name: "SS3 Applies to One Character",
+		w:    10, h: 1,
+		input: []string{
+			"\x1b+0", // G3 is DEC special graphics
+			"\x1bOqq",
+		},
+		want: []string{"─q        "},
+		pos:  uv.Pos(2, 0),
+	},
+	{
+		name: "SS3 C1 Applies to One Character",
+		w:    10, h: 1,
+		input: []string{
+			"\x1b+0",
+			"\x8fqq",
+		},
+		want: []string{"─q        "},
+		pos:  uv.Pos(2, 0),
+	},
+	// Next Line [ansi.NEL]
+	{
+		name: "NEL Moves to the Start of the Next Line",
+		w:    5, h: 3,
+		input: []string{"ab\x1bEc"},
+		want:  []string{"ab   ", "c    ", "     "},
+		pos:   uv.Pos(1, 1),
+	},
+	{
+		name: "NEL C1 Moves to the Start of the Next Line",
+		w:    5, h: 3,
+		input: []string{"ab\x85c"},
+		want:  []string{"ab   ", "c    ", "     "},
+		pos:   uv.Pos(1, 1),
+	},
+	{
+		name: "NEL Scrolls at the Bottom Margin",
+		w:    5, h: 2,
+		input: []string{
+			"a",
+			"\x1b[2;1H",
+			"b\x1bEc",
+		},
+		want: []string{"b    ", "c    "},
+		pos:  uv.Pos(1, 1),
+	},
+	{
+		name: "NEL Scrolls Only the Scroll Region",
+		w:    3, h: 3,
+		input: []string{
+			"a\r\nb\r\nc",
+			"\x1b[1;2r", // scroll region
+			"\x1b[2;1H",
+			"\x1bEd",
+		},
+		want: []string{"b  ", "d  ", "c  "},
+		pos:  uv.Pos(1, 1),
+	},
+	{
+		name: "NEL Returns to the Left Margin",
+		w:    6, h: 3,
+		input: []string{
+			"\x1b[?69h", // enable left/right margins
+			"\x1b[3;5s", // set left/right margin
+			"\x1b[1;4H",
+			"\x1bEX",
+		},
+		want: []string{"      ", "  X   ", "      "},
+		pos:  uv.Pos(3, 1),
+	},
+	{
+		name: "NEL Scrolls Within the Left and Right Margins",
+		w:    6, h: 2,
+		input: []string{
+			"abcdef\r\nghijkl",
+			"\x1b[?69h", // enable left/right margins
+			"\x1b[3;5s", // set left/right margin
+			"\x1b[2;4H",
+			"\x1bEX",
+		},
+		want: []string{"abijkf", "ghX  l"},
+		pos:  uv.Pos(3, 1),
+	},
 }
 
 // TestTerminal tests the terminal.

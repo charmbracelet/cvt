@@ -255,6 +255,16 @@ func (e *Emulator) registerDefaultCcHandlers() {
 				e.carriageReturn()
 				return true
 			})
+		case ansi.SO: // Shift Out [ansi.SO]
+			e.registerCcHandler(i, func() bool {
+				e.gl = 1
+				return true
+			})
+		case ansi.SI: // Shift In [ansi.SI]
+			e.registerCcHandler(i, func() bool {
+				e.gl = 0
+				return true
+			})
 		}
 	}
 
@@ -270,14 +280,9 @@ func (e *Emulator) registerDefaultCcHandlers() {
 				e.reverseIndex()
 				return true
 			})
-		case ansi.SO: // Shift Out [ansi.SO]
+		case ansi.NEL: // Next Line [ansi.NEL]
 			e.registerCcHandler(i, func() bool {
-				e.gl = 1
-				return true
-			})
-		case ansi.SI: // Shift In [ansi.SI]
-			e.registerCcHandler(i, func() bool {
-				e.gl = 0
+				e.nextLine()
 				return true
 			})
 		case ansi.IND: // Index [ansi.IND]
@@ -404,6 +409,12 @@ func (e *Emulator) registerDefaultEscHandlers() {
 		return true
 	})
 
+	e.RegisterEscHandler('E', func() bool {
+		// Next Line [ansi.NEL]
+		e.nextLine()
+		return true
+	})
+
 	e.RegisterEscHandler('H', func() bool {
 		// Horizontal Tab Set [ansi.HTS]
 		e.horizontalTabSet()
@@ -413,6 +424,18 @@ func (e *Emulator) registerDefaultEscHandlers() {
 	e.RegisterEscHandler('M', func() bool {
 		// Reverse Index [ansi.RI]
 		e.reverseIndex()
+		return true
+	})
+
+	e.RegisterEscHandler('N', func() bool {
+		// Single Shift 2 [ansi.SS2]
+		e.gsingle = 2
+		return true
+	})
+
+	e.RegisterEscHandler('O', func() bool {
+		// Single Shift 3 [ansi.SS3]
+		e.gsingle = 3
 		return true
 	})
 
