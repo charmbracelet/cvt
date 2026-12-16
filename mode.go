@@ -33,6 +33,7 @@ func (e *Emulator) resetModes() {
 		ansi.ModeBracketedPaste:      ansi.ModeReset, // ?2004
 		// Grapheme clustering cannot be turned off.
 		ansi.ModeUnicodeCore: ansi.ModePermanentlySet, // ?2027
+		ansi.ModeLightDark:   ansi.ModeReset,          // ?2031
 	}
 
 	// Set mode effects.

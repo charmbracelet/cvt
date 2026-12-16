@@ -127,6 +127,30 @@ func (se *SafeEmulator) SetCursorColor(color color.Color) {
 	se.Emulator.SetCursorColor(color)
 }
 
+// SetDefaultForegroundColor sets the default foreground color in a
+// concurrency-safe manner.
+func (se *SafeEmulator) SetDefaultForegroundColor(color color.Color) {
+	se.mu.Lock()
+	defer se.mu.Unlock()
+	se.Emulator.SetDefaultForegroundColor(color)
+}
+
+// SetDefaultBackgroundColor sets the default background color in a
+// concurrency-safe manner.
+func (se *SafeEmulator) SetDefaultBackgroundColor(color color.Color) {
+	se.mu.Lock()
+	defer se.mu.Unlock()
+	se.Emulator.SetDefaultBackgroundColor(color)
+}
+
+// SetDefaultCursorColor sets the default cursor color in a concurrency-safe
+// manner.
+func (se *SafeEmulator) SetDefaultCursorColor(color color.Color) {
+	se.mu.Lock()
+	defer se.mu.Unlock()
+	se.Emulator.SetDefaultCursorColor(color)
+}
+
 // SetIndexedColor sets an indexed color in a concurrency-safe manner.
 func (se *SafeEmulator) SetIndexedColor(index int, color color.Color) {
 	se.mu.Lock()
