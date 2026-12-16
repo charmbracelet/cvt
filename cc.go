@@ -34,6 +34,13 @@ func (e *Emulator) index() {
 	e.atPhantom = false
 }
 
+// nextLine moves the cursor to the first column of the next line, scrolling up
+// if necessary.
+func (e *Emulator) nextLine() {
+	e.index()
+	e.carriageReturn()
+}
+
 // horizontalTabSet sets a horizontal tab stop at the current cursor position.
 func (e *Emulator) horizontalTabSet() {
 	x, _ := e.scr.CursorPosition()
