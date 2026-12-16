@@ -1988,8 +1988,6 @@ func termText(term *Emulator) []string {
 	return lines
 }
 
-// Erasing the whole screen fills it with the current background color, like
-// the other erase sequences do.
 // DECRQM reports insert/replace mode, and RIS puts it back to replace.
 func TestInsertReplaceMode(t *testing.T) {
 	e := newTestTerminal(t, 10, 1)
@@ -2022,6 +2020,8 @@ func TestInsertReplaceMode(t *testing.T) {
 	}
 }
 
+// Erasing the whole screen fills it with the current background color, like
+// the other erase sequences do.
 func TestEraseDisplayKeepsBackground(t *testing.T) {
 	term := newTestTerminal(t, 4, 2)
 	term.WriteString("ab\x1b[44m\x1b[2J\x1b[0m")
