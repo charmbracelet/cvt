@@ -12,6 +12,9 @@ func TestRequestStatusString(t *testing.T) {
 		want  string
 	}{
 		{"sgr default", "", "m", "\x1bP1$r0m\x1b\\"},
+		{"decsace default", "", "*x", "\x1bP1$r0*x\x1b\\"},
+		{"decsace rectangle", "\x1b[2*x", "*x", "\x1bP1$r2*x\x1b\\"},
+		{"decsace stream", "\x1b[2*x\x1b[1*x", "*x", "\x1bP1$r0*x\x1b\\"},
 		{"sgr reset", "\x1b[1;31m\x1b[m", "m", "\x1bP1$r0m\x1b\\"},
 		{"sgr bold underline red", "\x1b[1;4;31m", "m", "\x1bP1$r0;1;4;31m\x1b\\"},
 		{"sgr xterm order", "\x1b[9;3;2;8;7;5;4;1m", "m", "\x1bP1$r0;1;4;5;7;8;2;3;9m\x1b\\"},

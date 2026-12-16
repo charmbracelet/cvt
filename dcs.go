@@ -63,6 +63,12 @@ func (e *Emulator) handleRequestStatusString(data []byte) {
 		}
 		reply = strconv.AppendInt(reply, n, 10)
 		reply = append(reply, " q"...)
+	case "*x":
+		if e.rectExtent {
+			reply = append(reply, "2*x"...)
+		} else {
+			reply = append(reply, "0*x"...)
+		}
 	default:
 		reply[2] = '0'
 	}
