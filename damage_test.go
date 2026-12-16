@@ -20,6 +20,31 @@ func TestDamage(t *testing.T) {
 			setup: "\x1b[?1049habc",
 			input: "\x1b[?1049l\x1b[?1049h",
 		},
+		{
+			name:  "print over second half of wide character",
+			setup: "a世b\x1b[3G",
+			input: "x",
+		},
+		{
+			name:  "erase first half of wide character",
+			setup: "a世b\x1b[2G",
+			input: "\x1b[X",
+		},
+		{
+			name:  "insert before wide character",
+			setup: "a世b\x1b[2G",
+			input: "\x1b[@",
+		},
+		{
+			name:  "delete inside wide character",
+			setup: "a世b\x1b[3G",
+			input: "\x1b[P",
+		},
+		{
+			name:  "scroll wide character across left margin",
+			setup: "\x1b[3Ha世bcd\x1b[?69h\x1b[3;6s",
+			input: "\x1b[S",
+		},
 	}
 
 	for _, tt := range tests {
