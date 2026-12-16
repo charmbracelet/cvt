@@ -113,7 +113,7 @@ func NewEmulator(w, h int) *Emulator {
 	})
 	t.pr, t.pw = io.Pipe()
 	t.resetModes()
-	t.tabstops = uv.DefaultTabStops(w)
+	t.resetTabStops()
 	t.registerDefaultHandlers()
 
 	// Default colors
@@ -265,7 +265,7 @@ func (e *Emulator) Resize(width int, height int) {
 	if e.IsAltScreen() { // otherwise sized as it is switched to
 		e.scrs[1].Resize(width, height)
 	}
-	e.tabstops = uv.DefaultTabStops(width)
+	e.resetTabStops()
 
 	e.setCursor(x, y)
 
@@ -494,7 +494,8 @@ func (e *Emulator) SetIndexedColor(i int, c color.Color) {
 
 // resetTabStops resets the terminal tab stops to the default set.
 func (e *Emulator) resetTabStops() {
-	e.tabstops = uv.DefaultTabStops(e.Width())
+	// A tab stop can be set at the cursor of a screen without columns.
+	e.tabstops = uv.DefaultTabStops(max(e.Width(), 1))
 }
 
 func (e *Emulator) logf(format string, v ...any) {
