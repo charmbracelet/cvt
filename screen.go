@@ -442,8 +442,8 @@ func (s *Screen) insertLines(y, n int) {
 
 // deleteLines deletes n lines at line y of the scroll region, moving the
 // lines below up and adding blank lines at the bottom margin. Lines deleted
-// from the top of a scroll region that spans the whole width go to the
-// scrollback buffer.
+// from the top of the screen, by a scroll region that spans the whole width,
+// go to the scrollback buffer.
 func (s *Screen) deleteLines(y, n int) {
 	scroll := s.scroll
 	if n <= 0 || y < scroll.Min.Y || y >= scroll.Max.Y {
@@ -454,7 +454,7 @@ func (s *Screen) deleteLines(y, n int) {
 
 	// Save lines that will be deleted, since they would otherwise be lost
 	// during scroll up operations.
-	if fullWidth && s.scrollback != nil && y == scroll.Min.Y {
+	if fullWidth && s.scrollback != nil && y == 0 {
 		for i := range n {
 			s.scrollback.pushRow(s.buf.Lines[y+i], s.used[y+i])
 		}
