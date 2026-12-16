@@ -124,3 +124,13 @@ func TestSafeEmulatorCloseWhileReading(t *testing.T) {
 		t.Fatal("read did not return after close")
 	}
 }
+
+func TestSafeEmulatorText(t *testing.T) {
+	se := NewSafeEmulator(5, 3)
+	defer se.Close() //nolint:errcheck
+	_, _ = se.Write([]byte("abcdefg\r\nx"))
+
+	if got, want := se.Text(uv.Pos(1, 0), uv.Pos(0, 2)), "bcdefg\nx"; got != want {
+		t.Fatalf("expected %q, got %q", want, got)
+	}
+}
