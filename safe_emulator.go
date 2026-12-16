@@ -65,6 +65,14 @@ func (se *SafeEmulator) CellAt(x, y int) *uv.Cell {
 	return cloneCell(se.Emulator.CellAt(x, y))
 }
 
+// Text returns the text between two positions in a concurrency-safe manner.
+// See [Emulator.Text].
+func (se *SafeEmulator) Text(start, end uv.Position) string {
+	se.mu.RLock()
+	defer se.mu.RUnlock()
+	return se.Emulator.Text(start, end)
+}
+
 // cloneCell copies c, which may be nil.
 func cloneCell(c *uv.Cell) *uv.Cell {
 	if c == nil {
