@@ -48,7 +48,6 @@ type Terminal interface {
 	SendText(text string)
 	SetBackgroundColor(c color.Color)
 	SetCallbacks(cb Callbacks)
-	SetCellSize(width, height int)
 	SetCell(x int, y int, c *uv.Cell)
 	SetCursorColor(c color.Color)
 	SetDefaultBackgroundColor(c color.Color)
