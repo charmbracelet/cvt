@@ -105,6 +105,9 @@ type Emulator struct {
 	// atPhantom indicates if the cursor is out of bounds.
 	// When true, and a character is written, the cursor is moved to the next line.
 	atPhantom bool
+	// mainPhantom is atPhantom of the main screen while the alternate one is
+	// shown.
+	mainPhantom bool
 
 	// reference makes the emulator take no fast paths, for tests to compare
 	// them with the plain implementations.
@@ -343,36 +346,35 @@ func (e *Emulator) CursorStyle() (style CursorStyle, blink bool) {
 }
 
 // Resize resizes the terminal. It ends synchronized output.
+//
+// The main screen rewraps its text to the new width, together with the
+// scrollback: lines that wrapped at the right edge are joined and split again,
+// like the other terminals do. The alternate screen does not, since programs
+// that use it draw it again once they hear about the new size.
 func (e *Emulator) Resize(width int, height int) {
 	e.endSync()
-	x, y := e.scr.CursorPosition()
-	if e.atPhantom {
-		if x < width-1 {
-			e.atPhantom = false
-			x++
-		}
-	}
-
-	if y < 0 {
-		y = 0
-	}
-	if y >= height {
-		y = height - 1
-	}
-	if x < 0 {
-		x = 0
-	}
-	if x >= width {
-		x = width - 1
-	}
-
-	e.scrs[0].Resize(width, height)
+	old := e.scr.cur.Position
 	if e.IsAltScreen() { // otherwise sized as it is switched to
+		e.mainPhantom = e.scrs[0].reflow(width, height, e.mainPhantom)
+
+		// Follow the cursor to after the character it is on, and back to it
+		// if that is past the last column.
+		if c := e.scr.CellAt(old.X, old.Y); e.atPhantom && c != nil {
+			e.scr.cur.X += max(c.Width, 1)
+		}
+		e.atPhantom = e.atPhantom && e.scr.cur.X >= width
 		e.scrs[1].Resize(width, height)
+		for e.atPhantom && e.scr.cur.X > 0 && e.scr.CellAt(e.scr.cur.X, e.scr.cur.Y).Width == 0 {
+			e.scr.cur.X--
+		}
+	} else {
+		e.atPhantom = e.scrs[0].reflow(width, height, e.atPhantom)
 	}
 	e.resetTabStops()
 
-	e.setCursor(x, y)
+	if pos := e.scr.cur.Position; pos != old && e.cb.CursorPosition != nil {
+		e.cb.CursorPosition(old, pos)
+	}
 
 	if e.isModeSet(ansi.ModeInBandResize) {
 		_, _ = io.WriteString(e.pw, e.inBandResize())

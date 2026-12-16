@@ -1,6 +1,8 @@
 package cvt
 
 import (
+	"slices"
+
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/exp/ordered"
 )
@@ -37,7 +39,23 @@ type Screen struct {
 	// effect and the flags saved by pushing, oldest first.
 	kittyFlags int
 	kittyStack []int
+	// wrapped holds, for each line, whether it continues on the next one,
+	// because writing went past its last column. Rewrapping the screen uses
+	// it to join the lines back.
+	wrapped []wrapKind
 }
+
+// wrapKind tells whether a line continues on the next one.
+type wrapKind uint8
+
+const (
+	noWrap wrapKind = iota
+	// softWrap is a line that is full, and goes on in the next one.
+	softWrap
+	// wideWrap is a softWrap whose last cell is a blank that is not part of
+	// the text, since the wide character that follows did not fit in it.
+	wideWrap
+)
 
 // NewScreen creates a new screen.
 func NewScreen(w, h int) *Screen {
@@ -48,6 +66,7 @@ func NewScreen(w, h int) *Screen {
 	}
 	s.scroll = s.buf.Bounds()
 	s.used = make([]int, h)
+	s.wrapped = make([]wrapKind, h)
 	return &s
 }
 
@@ -57,6 +76,8 @@ func NewScreen(w, h int) *Screen {
 func (s *Screen) Reset() {
 	s.buf.Clear()
 	clear(s.used)
+	clear(s.wrapped)
+	s.scrollback.endLine()
 	s.cur = Cursor{}
 	s.saved = noSavedCursor
 	s.resetMargins()
@@ -105,6 +126,20 @@ func (s *Screen) markUsed(y, end int) {
 	}
 }
 
+// wrapLine records that line y goes on in the next one. A wide character that
+// did not fit at column x leaves the cells of the line from there blank.
+func (s *Screen) wrapLine(y, x int) {
+	if y < 0 || y >= len(s.wrapped) {
+		return
+	}
+	kind := softWrap
+	if width := s.buf.Width(); x < width {
+		s.FillArea(nil, uv.Rect(x, y, width-x, 1))
+		kind = wideWrap
+	}
+	s.wrapped[y] = kind
+}
+
 // markAllUsed records that every line may be written across its whole width.
 func (s *Screen) markAllUsed() {
 	for y := range s.used {
@@ -117,7 +152,8 @@ func (s *Screen) Height() int {
 	return s.buf.Height()
 }
 
-// Resize resizes the screen.
+// Resize resizes the screen, keeping the lines as they are. See reflow for
+// the main screen.
 func (s *Screen) Resize(width int, height int) {
 	if s.buf == nil {
 		s.buf = uv.NewRenderBuffer(width, height)
@@ -127,14 +163,238 @@ func (s *Screen) Resize(width int, height int) {
 	}
 	s.used = make([]int, s.buf.Height())
 	s.markAllUsed()
+	s.wrapped = make([]wrapKind, s.buf.Height())
 	s.scroll = s.buf.Bounds()
-	// The cursor of a screen that isn't the one in use, and a saved one, don't
-	// go through the emulator's resize.
-	for _, p := range []*uv.Position{&s.cur.Position, &s.saved.Position} {
-		p.X = max(0, min(p.X, width-1))
-		p.Y = max(0, min(p.Y, height-1))
-	}
+	s.clampCursors()
 	s.dropOffscreenPlacements()
+}
+
+// clampCursors moves the cursor and the saved cursor into the screen.
+func (s *Screen) clampCursors() {
+	for _, p := range []*uv.Position{&s.cur.Position, &s.saved.Position} {
+		p.X = max(min(p.X, s.buf.Width()-1), 0)
+		p.Y = max(min(p.Y, s.buf.Height()-1), 0)
+	}
+}
+
+// reflow resizes the screen like [Screen.Resize], and rewraps its text.
+//
+// The lines the text wrapped into are joined back, in the screen and in the
+// scrollback, and split again at the new width. Text that ends at the bottom
+// of the screen stays there, with the lines that do not fit going to the
+// scrollback and the lines it holds coming back as the screen gets taller.
+// Text that ends above the bottom keeps its top, and the blank lines below it
+// go first as the screen gets shorter. The cursor and the saved cursor stay at
+// the same place in their line of text.
+//
+// A cursor that waits to wrap stays after the character it is on, and one that
+// ends up after the last cell of its row waits to wrap on its last character.
+// wrap tells whether the cursor waits to wrap, and reflow returns whether it
+// does at the new size. The saved cursor keeps its own.
+//
+// The images move up or down as much as the line of the cursor does.
+func (s *Screen) reflow(width, height int, wrap bool) bool {
+	oldWidth, oldHeight := s.buf.Width(), s.buf.Height()
+	if min(oldWidth, oldHeight, width, height) <= 0 {
+		s.Resize(width, height)
+		return false
+	}
+	oldY := s.cur.Y
+
+	marks := [2]*uv.Position{&s.cur.Position, &s.saved.Position}
+	pending := [2]bool{wrap, s.saved.atPhantom}
+	for m, p := range marks {
+		if c := s.CellAt(p.X, p.Y); pending[m] && c != nil {
+			p.X += max(c.Width, 1)
+		}
+	}
+
+	// length returns the cells of text of a row that has no wrapped line
+	// going on in it. The row that a wrapped line goes on in keeps one.
+	length := func(y int) int {
+		n := textLen(s.buf.Lines[y], s.used[y])
+		if n == 0 && y > 0 && s.wrapped[y-1] != noWrap {
+			n = 1
+		}
+		return n
+	}
+
+	// The text ends at the cursor, or at the last line with anything on it.
+	bottom := s.cur.Y
+	for y := oldHeight - 1; y > s.cur.Y; y-- {
+		if s.wrapped[y] != noWrap || length(y) > 0 {
+			bottom = y
+			break
+		}
+	}
+
+	// The lines of the scrollback are rewrapped on their own, which leaves
+	// the ones that the first line of the screen continues. They go with the
+	// text of the screen, which is the part that has the cursors.
+	sb := s.scrollback
+	var text []uv.Line
+	var textKinds []wrapKind
+	if width != oldWidth {
+		text, textKinds = sb.popWrapped()
+		sb.rewrap(width)
+	}
+	first := len(text)
+	for y := 0; y <= bottom; y++ {
+		line := s.buf.Lines[y]
+		n := len(line)
+		switch s.wrapped[y] {
+		case noWrap:
+			n = length(y)
+		case softWrap:
+			// The whole row is text.
+		case wideWrap:
+			if isBlank(&line[n-1]) {
+				n--
+			}
+		}
+		text = append(text, slices.Clone(line[:n]))
+		textKinds = append(textKinds, s.wrapped[y])
+	}
+
+	// Join the lines of text, and split them in rows. The cursors are put
+	// in the row and column that have the cell they were at.
+	var (
+		rows  []uv.Line
+		kinds []wrapKind
+		arena []uv.Cell
+		row   = [2]int{-1, -1}
+		col   [2]int
+	)
+	for a := 0; a < len(text); {
+		b := a
+		for b < len(text)-1 && textKinds[b] != noWrap {
+			b++
+		}
+
+		at := [2]int{-1, -1} // The offset of the cursors in the line of text.
+		for m, c := range marks {
+			if i := first + c.Y; i >= a && i <= b {
+				at[m] = c.X
+				for _, l := range text[a:i] {
+					at[m] += len(l)
+				}
+			}
+		}
+		// The cursor needs the cells up to it, which may end the row. The
+		// saved cursor does not make the line longer.
+		need := max(at[0], 0)
+		start := len(rows)
+		rows, kinds = appendRows(rows, kinds, &arena, text[a:b+1], width, need)
+		for m := range marks {
+			if at[m] < 0 {
+				continue
+			}
+			r := start
+			for ; r < len(rows)-1 && at[m] >= len(rows[r]); r++ {
+				at[m] -= len(rows[r])
+			}
+			row[m], col[m] = r, at[m]
+		}
+		a = b + 1
+	}
+
+	// The cursor stays on the screen. Text that ends above the bottom keeps
+	// its top, so that a screen erased into the scrollback stays erased.
+	kept := sb.Len()
+	top := max(kept+len(rows)-height, 0)
+	if bottom < oldHeight-1 {
+		top = max(top, kept)
+	}
+	top = min(top, kept+row[0])
+	for m, c := range marks {
+		if row[m] >= 0 {
+			c.X, c.Y = col[m], kept+row[m]-top
+		}
+	}
+	shown, shownKinds := sb.pop(kept - top)
+	for r := range top - kept {
+		sb.adopt(rows[r], kinds[r])
+	}
+	shown = append(shown, rows[max(top-kept, 0):]...)
+	shownKinds = append(shownKinds, kinds[max(top-kept, 0):]...)
+
+	cells := make([]uv.Cell, width*height)
+	s.buf.Lines = make([]uv.Line, height)
+	s.used = make([]int, height)
+	s.wrapped = make([]wrapKind, height)
+	for y := range height {
+		line := cells[y*width : (y+1)*width : (y+1)*width]
+		if y < len(shown) {
+			s.used[y] = copy(line, shown[y])
+			s.wrapped[y] = shownKinds[y]
+		}
+		fillLine(line[s.used[y]:], uv.EmptyCell)
+		s.buf.Lines[y] = line
+	}
+	s.buf.Touched = nil
+	s.touchLines(0, height)
+	s.scroll = s.buf.Bounds()
+	for m, p := range marks {
+		pending[m] = row[m] >= 0 && p.X == width
+	}
+	s.clampCursors()
+	for m, p := range marks {
+		// Stay on the last character, which may be a wide one.
+		for pending[m] && p.X > 0 && s.buf.Lines[p.Y][p.X].Width == 0 {
+			p.X--
+		}
+	}
+	s.saved.atPhantom = pending[1]
+	// ponytail: lines above the cursor that rewrap to another number of rows
+	// leave their images off by the difference; map each placement like the
+	// cursors if that shows.
+	s.scrollPlacements(0, s.cur.Y-oldY)
+	return pending[0]
+}
+
+// appendRows adds to rows and kinds the rows that the line of text made of the
+// given rows takes at the given width, which has at least need cells. A line
+// that is one row and fits is added as it is. The others are split in rows
+// that are slices of the line, or of the cells that come from the arena when
+// the rows of the line are joined.
+func appendRows(rows []uv.Line, kinds []wrapKind, arena *[]uv.Cell, text []uv.Line, width, need int) ([]uv.Line, []wrapKind) {
+	if len(text) == 1 && len(text[0]) <= width && need <= width {
+		return append(rows, text[0]), append(kinds, noWrap)
+	}
+
+	// A line that is one row only needs to be split, which leaves its cells
+	// where they are.
+	joined := text[0]
+	if len(text) > 1 || need > len(joined) {
+		size := 0
+		for _, l := range text {
+			size += len(l)
+		}
+		joined = takeCells(arena, max(size, need))
+		size = 0
+		for _, l := range text {
+			size += copy(joined[size:], l)
+		}
+		fillLine(joined[size:], uv.EmptyCell)
+	}
+
+	for start := 0; ; {
+		end := min(start+width, len(joined))
+		kind := softWrap
+		// A wide character that does not fit goes to the next row.
+		for end > start+1 && end < len(joined) && joined[end].Width == 0 {
+			end--
+			kind = wideWrap
+		}
+		if end == len(joined) {
+			kind = noWrap
+		}
+		rows, kinds = append(rows, joined[start:end:end]), append(kinds, kind)
+		if kind == noWrap {
+			return rows, kinds
+		}
+		start = end
+	}
 }
 
 // Width returns the width of the screen.
@@ -157,9 +417,12 @@ func (s *Screen) ClearWithScrollback() {
 		for y := 0; y < s.buf.Height(); y++ {
 			line := s.buf.Line(y)
 			if line != nil && !s.isLineEmpty(line) {
-				s.scrollback.Push(line)
+				s.scrollback.pushRow(line, s.used[y], s.wrapped[y])
+			} else {
+				s.scrollback.endLine()
 			}
 		}
+		s.scrollback.endLine()
 	}
 	s.Clear()
 }
@@ -192,9 +455,12 @@ func (s *Screen) FillArea(c *uv.Cell, area uv.Rectangle) {
 		s.fillLines(c, area)
 	} else {
 		s.buf.FillArea(c, area)
-		if c != nil && !isPlainEmpty(c) {
-			for y := max(area.Min.Y, 0); y < min(area.Max.Y, s.buf.Height()); y++ {
+		for y := max(area.Min.Y, 0); y < min(area.Max.Y, s.buf.Height()); y++ {
+			if c != nil && !isPlainEmpty(c) {
 				s.markUsed(y, area.Max.X)
+			}
+			if area.Max.X >= s.buf.Width() {
+				s.wrapped[y] = noWrap
 			}
 		}
 	}
@@ -228,6 +494,7 @@ func (s *Screen) fillLines(c *uv.Cell, area uv.Rectangle) {
 	for y := max(area.Min.Y, 0); y < min(area.Max.Y, s.buf.Height()); y++ {
 		fillLine(s.buf.Lines[y], fill)
 		s.used[y] = used
+		s.wrapped[y] = noWrap
 	}
 }
 
@@ -495,6 +762,12 @@ func (s *Screen) insertLines(y, n int) {
 	if len(s.gfx.placements) > 0 {
 		s.scrollPlacements(y, n)
 	}
+	if s.fullWidth() {
+		// The lines stay wrapped as they move down, and the new ones are not.
+		w := s.wrapped[y:scroll.Max.Y]
+		copy(w[n:], w)
+		clear(w[:n])
+	}
 	if s.reference || !s.fullWidth() {
 		s.buf.InsertLineArea(y, n, s.blankCell(), scroll)
 		s.markAllUsed()
@@ -528,8 +801,14 @@ func (s *Screen) deleteLines(y, n int) {
 	// during scroll up operations.
 	if fullWidth && s.scrollback != nil && y == 0 {
 		for i := range n {
-			s.scrollback.pushRow(s.buf.Lines[y+i], s.used[y+i])
+			s.scrollback.pushRow(s.buf.Lines[y+i], s.used[y+i], s.wrapped[y+i])
 		}
+	}
+	if fullWidth {
+		// The lines stay wrapped as they move up, and the new ones are not.
+		w := s.wrapped[y:scroll.Max.Y]
+		copy(w, w[n:])
+		clear(w[len(w)-n:])
 	}
 
 	if s.reference || !fullWidth {
@@ -554,12 +833,19 @@ func (s *Screen) rotateLines(top, bottom, n int) {
 	if n <= 0 || n >= len(lines) {
 		return
 	}
+	used := s.used[top:bottom]
+	if n == 1 {
+		first, firstUsed := lines[0], used[0]
+		copy(lines, lines[1:])
+		copy(used, used[1:])
+		lines[len(lines)-1], used[len(used)-1] = first, firstUsed
+		return
+	}
 	s.rotate = append(s.rotate[:0], lines[:n]...)
 	copy(lines, lines[n:])
 	copy(lines[len(lines)-n:], s.rotate)
 	clear(s.rotate)
 
-	used := s.used[top:bottom]
 	s.rotateUsed = append(s.rotateUsed[:0], used[:n]...)
 	copy(used, used[n:])
 	copy(used[len(used)-n:], s.rotateUsed)
@@ -646,3 +932,20 @@ func (s *Screen) SetScrollbackSize(maxLines int) {
 		s.scrollback.SetMaxLines(maxLines)
 	}
 }
+
+// takeCells returns n blank cells from the arena, which gets a new block when
+// it is short of them, so that many small lines come from few allocations.
+func takeCells(arena *[]uv.Cell, n int) []uv.Cell {
+	if n >= arenaBlock {
+		return make([]uv.Cell, n)
+	}
+	if len(*arena) < n {
+		*arena = make([]uv.Cell, arenaBlock)
+	}
+	cells := (*arena)[:n:n]
+	*arena = (*arena)[n:]
+	return cells
+}
+
+// arenaBlock is the number of cells of the blocks that takeCells allocates.
+const arenaBlock = 1 << 14

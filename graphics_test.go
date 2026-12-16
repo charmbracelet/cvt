@@ -932,14 +932,20 @@ func TestGraphicsInflateLimit(t *testing.T) {
 	}
 }
 
+// The images move with their lines as the resize moves lines to the scrollback
+// and back, like in kitty. The ones that leave the screen are dropped.
 func TestGraphicsResize(t *testing.T) {
 	e := newTestTerminal(t, 10, 6)
 	send(t, e, gfx("a=t,i=1,f=24,s=1,v=1", pixels(1, 1, 1, 2, 3)[:3]))
 	putAt(t, e, 2, 1, "i=1")
 	putAt(t, e, 2, 5, "i=1")
 	e.Resize(10, 3)
-	if got := placed(e); !slices.Equal(got, []string{"(2,1)-(3,2)"}) {
-		t.Fatalf("got %v", got)
+	if got := placed(e); !slices.Equal(got, []string{"(2,2)-(3,3)"}) {
+		t.Fatalf("shorter: got %v", got)
+	}
+	e.Resize(10, 6)
+	if got := placed(e); !slices.Equal(got, []string{"(2,5)-(3,6)"}) {
+		t.Fatalf("taller: got %v", got)
 	}
 }
 

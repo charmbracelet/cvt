@@ -242,6 +242,9 @@ func compareEmulators(a, b *Emulator) string {
 				}
 			}
 		}
+		if !slices.Equal(sa.wrapped, sb.wrapped) {
+			return fmt.Sprintf("screen %d wrapped lines: %v != %v", i, sa.wrapped, sb.wrapped)
+		}
 		if sa.cur != sb.cur || !reflect.DeepEqual(sa.saved, sb.saved) {
 			return fmt.Sprintf("screen %d cursor: %+v != %+v", i, sa.cur, sb.cur)
 		}
@@ -252,6 +255,9 @@ func compareEmulators(a, b *Emulator) string {
 			return fmt.Sprintf("screen %d scrollback length: %d != %d", i, la, lb)
 		}
 		for y := range sa.scrollback.Len() {
+			if sa.scrollback.wrapped[(y+sa.scrollback.head)%sa.scrollback.Len()] != sb.scrollback.wrapped[(y+sb.scrollback.head)%sb.scrollback.Len()] {
+				return fmt.Sprintf("screen %d scrollback line %d wrapped differs", i, y)
+			}
 			la, lb := sa.scrollback.Line(y), sb.scrollback.Line(y)
 			if len(la) != len(lb) {
 				return fmt.Sprintf("screen %d scrollback line %d length: %d != %d", i, y, len(la), len(lb))

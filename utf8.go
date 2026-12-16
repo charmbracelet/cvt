@@ -185,6 +185,7 @@ func (e *Emulator) printASCIICells(chars []byte) {
 	for _, c := range chars {
 		x, y := scr.CursorPosition()
 		if e.atPhantom && awm {
+			scr.wrapLine(y, width)
 			e.index()
 			_, y = scr.CursorPosition()
 			x = 0
@@ -226,6 +227,7 @@ func (e *Emulator) handleGrapheme(content string, width int) {
 
 	x, y := e.scr.CursorPosition()
 	if e.atPhantom && awm {
+		e.scr.wrapLine(y, e.scr.Width())
 		// moves cursor down similar to [Terminal.linefeed] except it doesn't
 		// respects [ansi.LNM] mode.
 		// This will reset the phantom state i.e. pending wrap state.
@@ -269,6 +271,7 @@ func (e *Emulator) handleGrapheme(content string, width int) {
 	cols := e.scr.Width()
 	if cell.Width > 1 && x > 0 && x < cols && x+cell.Width > cols {
 		if awm {
+			e.scr.wrapLine(y, x)
 			e.index()
 			_, y = e.scr.CursorPosition()
 			x = 0

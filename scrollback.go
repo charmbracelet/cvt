@@ -16,7 +16,9 @@ const DefaultScrollbackSize = 10000
 type Scrollback struct {
 	// lines holds the lines, oldest at head once the buffer is full. Until
 	// then head is 0 and new lines are appended.
-	lines    []uv.Line
+	lines []uv.Line
+	// wrapped holds, for each line, whether it continues on the next one.
+	wrapped  []wrapKind
 	head     int
 	maxLines int
 	sink     func(uv.Line)
@@ -29,6 +31,7 @@ func NewScrollback(maxLines int) *Scrollback {
 	}
 	return &Scrollback{
 		lines:    make([]uv.Line, 0, min(maxLines, 1000)), // Pre-allocate reasonable capacity
+		wrapped:  make([]wrapKind, 0, min(maxLines, 1000)),
 		maxLines: maxLines,
 	}
 }
@@ -38,20 +41,27 @@ func NewScrollback(maxLines int) *Scrollback {
 //
 // The line is copied, so the caller may reuse it.
 func (s *Scrollback) Push(line uv.Line) {
-	s.pushRow(line, len(line))
+	s.pushRow(line, len(line), noWrap)
 }
 
 // pushRow is Push for a line that is known to be blank from column used on,
-// which saves looking at the blank cells to trim them.
-func (s *Scrollback) pushRow(line uv.Line, used int) {
+// which saves looking at the blank cells to trim them. wrapped tells that the
+// line continues on the next one.
+func (s *Scrollback) pushRow(line uv.Line, used int, wrapped wrapKind) {
 	if s == nil || s.maxLines <= 0 {
 		return
 	}
 
 	// Trim trailing empty cells. This helps with wrapping and window
-	// resizing.
-	n := min(used, len(line))
-	for n > 0 && isBlank(&line[n-1]) {
+	// resizing. A wrapped line keeps them, since they are part of the text
+	// that goes on in the next line, unless a sink takes it, which doesn't
+	// get to know that. The blank cell that a wide character left at the end
+	// of a line is not part of the text.
+	n := len(line)
+	switch {
+	case wrapped == noWrap || s.sink != nil:
+		n = trimmed(line, used)
+	case wrapped == wideWrap && n > 0 && isBlank(&line[n-1]):
 		n--
 	}
 
@@ -62,6 +72,7 @@ func (s *Scrollback) pushRow(line uv.Line, used int) {
 
 	if len(s.lines) < s.maxLines {
 		s.lines = append(s.lines, slices.Clone(line[:n]))
+		s.wrapped = append(s.wrapped, wrapped)
 		return
 	}
 
@@ -76,6 +87,7 @@ func (s *Scrollback) pushRow(line uv.Line, used int) {
 		old = slices.Clone(line[:n])
 	}
 	s.lines[s.head] = old
+	s.wrapped[s.head] = wrapped
 	s.head++
 	if s.head == len(s.lines) {
 		s.head = 0
@@ -96,10 +108,46 @@ func (s *Scrollback) SetSink(fn func(uv.Line)) {
 	}
 }
 
+// trimmed returns the length of the line up to column n, less its trailing
+// blank cells.
+func trimmed(line uv.Line, n int) int {
+	n = min(n, len(line))
+	for n > 0 && isBlank(&line[n-1]) {
+		n--
+	}
+	return keepWide(line, n)
+}
+
+// textLen is trimmed for the text of a line that is rewrapped, which does not
+// count the blank cells that only have a background color, since they are what
+// erasing leaves.
+func textLen(line uv.Line, n int) int {
+	n = min(n, len(line))
+	for n > 0 && isErased(&line[n-1]) {
+		n--
+	}
+	return keepWide(line, n)
+}
+
+// keepWide extends the first n cells of the line to the blank cells that go
+// with a wide character at their end.
+func keepWide(line uv.Line, n int) int {
+	if n > 0 && line[n-1].Width > 1 {
+		n = min(n-1+line[n-1].Width, len(line))
+	}
+	return n
+}
+
 // isBlank reports whether c is a zero cell or equal to [uv.EmptyCell]. It is
 // the same as checking c.IsZero() || c.Equal(&uv.EmptyCell), without
 // comparing colors.
 func isBlank(c *uv.Cell) bool {
+	return c.Style.Bg == nil && isErased(c)
+}
+
+// isErased is isBlank for a cell that may have a background color, which is
+// what erasing with a color leaves.
+func isErased(c *uv.Cell) bool {
 	switch c.Width {
 	case 1:
 		if len(c.Content) != 1 || c.Content[0] != ' ' {
@@ -112,7 +160,7 @@ func isBlank(c *uv.Cell) bool {
 	default:
 		return false
 	}
-	return c.Style.Fg == nil && c.Style.Bg == nil && c.Style.UnderlineColor == nil &&
+	return c.Style.Fg == nil && c.Style.UnderlineColor == nil &&
 		c.Style.Attrs == 0 && c.Style.Underline == uv.UnderlineNone &&
 		len(c.Link.URL) == 0 && len(c.Link.Params) == 0
 }
@@ -153,16 +201,121 @@ func (s *Scrollback) SetMaxLines(maxLines int) {
 		return
 	}
 
-	lines := s.Lines()
-	if len(lines) > maxLines {
-		// Remove oldest lines
-		lines = lines[len(lines)-maxLines:]
-	}
-	// Copy the lines in order into a new buffer, which also lets go of the
-	// lines that were removed.
-	s.lines = append(make([]uv.Line, 0, max(len(lines), min(maxLines, 1000))), lines...)
-	s.head = 0
+	s.unroll()
+	// Remove the oldest lines, and copy the others into a new buffer, which
+	// lets go of the lines that were removed.
+	keep := min(len(s.lines), maxLines)
+	size := max(keep, min(maxLines, 1000))
+	s.lines = append(make([]uv.Line, 0, size), s.lines[len(s.lines)-keep:]...)
+	s.wrapped = append(make([]wrapKind, 0, size), s.wrapped[len(s.wrapped)-keep:]...)
 	s.maxLines = maxLines
+}
+
+// unroll moves the oldest line to the start of the buffer.
+func (s *Scrollback) unroll() {
+	if s != nil && s.head != 0 {
+		slices.Reverse(s.lines[:s.head])
+		slices.Reverse(s.lines[s.head:])
+		slices.Reverse(s.lines)
+		slices.Reverse(s.wrapped[:s.head])
+		slices.Reverse(s.wrapped[s.head:])
+		slices.Reverse(s.wrapped)
+		s.head = 0
+	}
+}
+
+// newest returns the index in lines of the newest line, if there is one.
+func (s *Scrollback) newest() int {
+	return (s.head + len(s.lines) - 1) % len(s.lines)
+}
+
+// endLine marks the newest line as not continuing on the next one, for what
+// the screen puts after it that is not what it went on in.
+func (s *Scrollback) endLine() {
+	if s != nil && len(s.lines) > 0 {
+		s.wrapped[s.newest()] = noWrap
+	}
+}
+
+// adopt is pushRow for a line that is trimmed already, which the scrollback
+// keeps as it is.
+func (s *Scrollback) adopt(line uv.Line, wrapped wrapKind) {
+	if s == nil || s.maxLines <= 0 {
+		return
+	}
+	if s.sink != nil {
+		s.sink(line[:trimmed(line, len(line))])
+		return
+	}
+	if len(s.lines) < s.maxLines {
+		s.lines = append(s.lines, line)
+		s.wrapped = append(s.wrapped, wrapped)
+		return
+	}
+	s.lines[s.head], s.wrapped[s.head] = line, wrapped
+	s.head++
+	if s.head == len(s.lines) {
+		s.head = 0
+	}
+}
+
+// pop removes the n newest lines and returns them with their wrap kinds.
+func (s *Scrollback) pop(n int) ([]uv.Line, []wrapKind) {
+	if s == nil || n <= 0 {
+		return nil, nil
+	}
+	s.unroll()
+	keep := len(s.lines) - n
+	lines, kinds := slices.Clone(s.lines[keep:]), slices.Clone(s.wrapped[keep:])
+	clear(s.lines[keep:])
+	s.lines, s.wrapped = s.lines[:keep], s.wrapped[:keep]
+	return lines, kinds
+}
+
+// popWrapped removes the newest lines that continue in the next one, which is
+// not in the scrollback, and returns them with their wrap kinds.
+func (s *Scrollback) popWrapped() ([]uv.Line, []wrapKind) {
+	s.unroll()
+	n := 0
+	for s != nil && n < len(s.lines) && s.wrapped[len(s.lines)-1-n] != noWrap {
+		n++
+	}
+	return s.pop(n)
+}
+
+// needsReflow reports whether the lines have to be joined or split to fit
+// the given width.
+func (s *Scrollback) needsReflow(width int) bool {
+	return s != nil && (slices.ContainsFunc(s.wrapped, func(w wrapKind) bool { return w != noWrap }) ||
+		slices.ContainsFunc(s.lines, func(l uv.Line) bool { return len(l) > width }))
+}
+
+// rewrap joins the lines that wrapped, and splits them again at the given
+// width. The lines that are one row and fit are kept as they are.
+func (s *Scrollback) rewrap(width int) {
+	if !s.needsReflow(width) {
+		return
+	}
+	s.unroll()
+	lines := make([]uv.Line, 0, len(s.lines))
+	kinds := make([]wrapKind, 0, len(s.lines))
+	var arena []uv.Cell
+	for a := 0; a < len(s.lines); {
+		b := a
+		for b < len(s.lines)-1 && s.wrapped[b] != noWrap {
+			b++
+		}
+		if last := s.lines[b]; b > a || len(last) > width {
+			// What erasing left at the end is not text.
+			n := textLen(last, len(last))
+			s.lines[b] = last[:n:n]
+		}
+		lines, kinds = appendRows(lines, kinds, &arena, s.lines[a:b+1], width, 0)
+		a = b + 1
+	}
+	drop := max(len(lines)-s.maxLines, 0)
+	clear(lines[:drop])
+	s.lines, s.wrapped = lines[drop:], kinds[drop:]
 }
 
 // Line returns the line at the given index.
@@ -205,7 +358,7 @@ func (s *Scrollback) Clear() {
 		return
 	}
 	clear(s.lines)
-	s.lines = s.lines[:0]
+	s.lines, s.wrapped = s.lines[:0], s.wrapped[:0]
 	s.head = 0
 }
 
