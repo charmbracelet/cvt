@@ -1,11 +1,13 @@
 package cvt
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // testLogger wraps a testing.TB to implement the Logger interface.
@@ -197,7 +199,7 @@ var cases = []struct {
 			"\r",
 			"X",
 		},
-		want: []string{" X A      "},
+		want: []string{" X  A     "},
 		pos:  uv.Pos(2, 0),
 	},
 
@@ -789,6 +791,161 @@ var cases = []struct {
 		pos: uv.Pos(1, 1),
 	},
 
+	// Insert/Replace Mode [ansi.IRM]
+	{
+		name: "IRM Insert In The Middle",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEF",
+			"\x1b[3G", // move to column 3
+			"\x1b[4h",
+			"xy",
+		},
+		want: []string{"ABxyCDEF  "},
+		pos:  uv.Pos(4, 0),
+	},
+	{
+		name: "IRM Reset Replaces",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEF",
+			"\x1b[3G", // move to column 3
+			"\x1b[4h",
+			"\x1b[4l",
+			"xy",
+		},
+		want: []string{"ABxyEF    "},
+		pos:  uv.Pos(4, 0),
+	},
+	{
+		name: "IRM Insert At The Last Column",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEFGHIJ",
+			"\x1b[4h",
+			"\x1b[10G", // move to last column
+			"X",
+		},
+		want: []string{"ABCDEFGHIX"},
+		pos:  uv.Pos(9, 0),
+	},
+	{
+		name: "IRM Pushes Cells Past The Right Edge",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEFGHIJ",
+			"\x1b[4h",
+			"\x1b[9G", // move to column 9
+			"X",
+		},
+		want: []string{"ABCDEFGHXI"},
+		pos:  uv.Pos(9, 0),
+	},
+	{
+		name: "IRM Inside Left Right Margins",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEFGHIJ",
+			"\x1b[?69h", // enable left/right margins
+			"\x1b[3;6s", // set left/right margins
+			"\x1b[4h",
+			"\x1b[1;4H", // move cursor in region
+			"X",
+		},
+		want: []string{"ABCXDEGHIJ"},
+		pos:  uv.Pos(4, 0),
+	},
+	{
+		name: "IRM Outside Left Right Margins",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEFGHIJ",
+			"\x1b[?69h", // enable left/right margins
+			"\x1b[3;6s", // set left/right margins
+			"\x1b[4h",
+			"\x1b[1;9H", // move cursor out of region
+			"X",
+		},
+		want: []string{"ABCDEFGHXI"},
+		pos:  uv.Pos(9, 0),
+	},
+	{
+		name: "IRM Wide Character",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEF",
+			"\x1b[3G", // move to column 3
+			"\x1b[4h",
+			"世",
+		},
+		want: []string{"AB世CDEF  "},
+		pos:  uv.Pos(4, 0),
+	},
+	{
+		name: "IRM Wide Character Pushes Cells Past The Right Edge",
+		w:    10, h: 1,
+		input: []string{
+			"ABCDEFGHIJ",
+			"\x1b[7G", // move to column 7
+			"\x1b[4h",
+			"世",
+		},
+		want: []string{"ABCDEF世GH"},
+		pos:  uv.Pos(8, 0),
+	},
+	{
+		name: "IRM Autowrap Inserts On The Next Line",
+		w:    5, h: 2,
+		input: []string{
+			"ABCDE",
+			"\x1b[2;1H", // move to the next line
+			"12",
+			"\x1b[1;5H", // move to last column
+			"\x1b[4h",
+			"X", // replaces E and sets pending wrap
+			"Y", // wraps, then inserts
+		},
+		want: []string{"ABCDX", "Y12  "},
+		pos:  uv.Pos(1, 1),
+	},
+	{
+		name: "IRM Wide Character Wraps Before Inserting",
+		w:    5, h: 2,
+		input: []string{
+			"ABCD",
+			"\x1b[2;1H", // move to the next line
+			"12",
+			"\x1b[1;5H", // move to last column
+			"\x1b[4h",
+			"世",
+		},
+		want: []string{"ABCD ", "世12 "},
+		pos:  uv.Pos(2, 1),
+	},
+	{
+		name: "IRM Without Autowrap",
+		w:    5, h: 1,
+		input: []string{
+			"\x1b[?7l", // disable autowrap
+			"\x1b[4h",
+			"ABCDEF",
+		},
+		want: []string{"ABCDF"},
+		pos:  uv.Pos(4, 0),
+	},
+	{
+		name: "IRM Long ASCII Run",
+		w:    6, h: 2,
+		input: []string{
+			"012345ABCDEF",
+			"\x1b[H",
+			"\x1b[4h",
+			"xyzuvw12", // one write
+		},
+		want: []string{"xyzuvw", "12ABCD"},
+		pos:  uv.Pos(2, 1),
+	},
+
 	// Delete Character [ansi.DCH]
 	{
 		name: "DCH Simple Delete Character",
@@ -827,6 +984,43 @@ var cases = []struct {
 		},
 		want: []string{"ABC123  "},
 		pos:  uv.Pos(1, 0),
+	},
+	{
+		name: "DCH Outside Top/Bottom Margins",
+		w:    8, h: 3,
+		input: []string{
+			"ABC123",
+			"\x1b[2;3r", // top/bottom margins, cursor home
+			"\x1b[P",
+		},
+		want: []string{"BC123   ", "        ", "        "},
+		pos:  uv.Pos(0, 0),
+	},
+	{
+		name: "ICH Outside Top/Bottom Margins",
+		w:    8, h: 3,
+		input: []string{
+			"ABC123",
+			"\x1b[2;3r", // top/bottom margins, cursor home
+			"\x1b[@",
+		},
+		want: []string{" ABC123 ", "        ", "        "},
+		pos:  uv.Pos(0, 0),
+	},
+	{
+		name: "DECLRMM Reset Clears Left/Right Margins",
+		w:    8, h: 1,
+		input: []string{
+			"ABC123",
+			"\x1b[?69h", // enable left/right margins
+			"\x1b[3;5s", // scroll region left/right
+			"\x1b[?69l", // disable left/right margins
+			"\x1b[2G",
+			"\x1b[P",
+			"\x1b[8C", // not stopped by the old right margin
+		},
+		want: []string{"AC123   "},
+		pos:  uv.Pos(7, 0),
 	},
 	{
 		name: "DCH Inside Left/Right Scroll Region",
@@ -1960,6 +2154,51 @@ func termText(term *Emulator) []string {
 	return lines
 }
 
+func TestPrimaryDeviceAttributes(t *testing.T) {
+	e := newTestTerminal(t, 20, 5)
+	const want = "\x1b[?62;1;22c"
+	done := make(chan string, 1)
+	go func() { done <- readInputs(t, e, len(want)) }()
+	if _, err := e.WriteString("\x1b[c"); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-done; got != want {
+		t.Fatalf("expected %q, got %q", want, got)
+	}
+}
+
+// DECRQM reports insert/replace mode, and RIS puts it back to replace.
+func TestInsertReplaceMode(t *testing.T) {
+	e := newTestTerminal(t, 10, 1)
+	request := func() string {
+		t.Helper()
+		done := make(chan struct{})
+		go func() {
+			e.WriteString("\x1b[4$p")
+			close(done)
+		}()
+		got := readInputs(t, e, len("\x1b[4;2$y"))
+		<-done
+		return got
+	}
+
+	if got, want := request(), "\x1b[4;2$y"; got != want {
+		t.Fatalf("default: got %q, want %q", got, want)
+	}
+	e.WriteString("\x1b[4h")
+	if got, want := request(), "\x1b[4;1$y"; got != want {
+		t.Fatalf("after set: got %q, want %q", got, want)
+	}
+	e.WriteString("\x1bc")
+	if got, want := request(), "\x1b[4;2$y"; got != want {
+		t.Fatalf("after RIS: got %q, want %q", got, want)
+	}
+	e.WriteString("ABC\x1b[1Gx")
+	if got, want := termText(e)[0], "xBC       "; got != want {
+		t.Fatalf("after RIS: got %q, want %q", got, want)
+	}
+}
+
 // Erasing the whole screen fills it with the current background color, like
 // the other erase sequences do.
 func TestEraseDisplayKeepsBackground(t *testing.T) {
@@ -2032,6 +2271,27 @@ func TestTabHugeCount(t *testing.T) {
 	}
 }
 
+// A count of 0 does what a count of 1 does, as in xterm.
+func TestZeroCount(t *testing.T) {
+	for _, final := range "@ABCDEFILMPSTXZabe" {
+		t.Run(string(final), func(t *testing.T) {
+			run := func(count string) ([]string, uv.Position) {
+				term := newTestTerminal(t, 12, 5)
+				for y := range 5 {
+					term.WriteString(string(rune('A'+y)) + "bcdefghijkl")
+				}
+				term.WriteString("\x1b[3;6H\x1b[" + count + string(final))
+				return termText(term), term.CursorPosition()
+			}
+			got, gotPos := run("0")
+			want, wantPos := run("1")
+			if !slices.Equal(got, want) || gotPos != wantPos {
+				t.Errorf("CSI 0 %c: got %q at %v, want %q at %v", final, got, gotPos, want, wantPos)
+			}
+		})
+	}
+}
+
 func TestAltScreenSizedWhenUsed(t *testing.T) {
 	e := NewEmulator(20, 5)
 	if w := e.scrs[1].Width(); w != 0 {
@@ -2066,10 +2326,207 @@ func TestAltScreenKeepsMarginsWhenReentered(t *testing.T) {
 	}
 }
 
+func TestGraphemeClusteringMode(t *testing.T) {
+	e := newTestTerminal(t, 20, 5)
+	for _, seq := range []string{"", "\x1b[?2027l"} {
+		e.WriteString(seq)
+		if got := e.WidthMethod(); got != ansi.GraphemeWidth {
+			t.Fatalf("width method %v after %q, want grapheme", got, seq)
+		}
+
+		done := make(chan string, 1)
+		go func() { done <- readInputs(t, e, 11) }()
+		e.WriteString("\x1b[?2027$p")
+		if got, want := <-done, "\x1b[?2027;3$y"; got != want {
+			t.Fatalf("DECRQM reply after %q is %q, want %q", seq, got, want)
+		}
+	}
+}
+
+func TestGraphemeClusterWidth(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{"ZWJ sequence", "\U0001F468\u200D\U0001F469\u200D\U0001F467"},
+		{"flag", "\U0001F1FA\U0001F1F8"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newTestTerminal(t, 20, 5)
+			e.WriteString(tt.input + "x")
+			if c := e.CellAt(0, 0); c.Content != tt.input || c.Width != 2 {
+				t.Fatalf("cell %q width %d, want %q width 2", c.Content, c.Width, tt.input)
+			}
+			if got := e.CellAt(2, 0).Content; got != "x" {
+				t.Fatalf("cell after cluster %q, want x", got)
+			}
+		})
+	}
+}
+
+// TestAltScreenCursorStyle verifies that switching screens tells the host the
+// cursor style of the screen switched to, when it differs.
+func TestAltScreenCursorStyle(t *testing.T) {
+	e := NewEmulator(20, 10)
+	if _, err := e.WriteString("\x1b[5 q\x1b[?1049h\x1b[2 q"); err != nil {
+		t.Fatal(err)
+	}
+
+	type cursorStyle struct {
+		style CursorStyle
+		blink bool
+	}
+	var got []cursorStyle
+	e.SetCallbacks(Callbacks{CursorStyle: func(style CursorStyle, blink bool) {
+		got = append(got, cursorStyle{style, blink})
+	}})
+	if _, err := e.WriteString("\x1b[?1049l\x1b[?1049h"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []cursorStyle{{CursorBar, true}}; !slices.Equal(got, want) {
+		t.Fatalf("got callbacks %v, want %v", got, want)
+	}
+}
+
 // BenchmarkNewEmulator is what an emulator takes before anything is written.
 func BenchmarkNewEmulator(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		_ = NewEmulator(120, 40)
+	}
+}
+
+// countLogger counts the messages logged to it.
+type countLogger int
+
+func (l *countLogger) Printf(string, ...any) { *l++ }
+
+func TestStringTerminatorAlone(t *testing.T) {
+	for _, in := range []string{"\x1b]2;title\x1b\\", "\x1b\\"} {
+		var n countLogger
+		e := NewEmulator(10, 2)
+		e.SetLogger(&n)
+		_, _ = e.WriteString(in)
+		if n != 0 {
+			t.Errorf("%q logged %d messages, want none", in, n)
+		}
+	}
+}
+
+func TestCursorPositionReportOriginMode(t *testing.T) {
+	const margins = "\x1b[3;6r\x1b[?69h\x1b[4;8s"
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"absolute", margins + "\x1b[4;5H", "\x1b[4;5R\x1b[?4;5R"},
+		{"origin", margins + "\x1b[?6h\x1b[2;3H", "\x1b[2;3R\x1b[?2;3R"},
+		{"origin rows only", "\x1b[3;6r\x1b[?6h\x1b[2;3H", "\x1b[2;3R\x1b[?2;3R"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			term := newTestTerminal(t, 10, 8)
+			go term.WriteString(tt.input + "\x1b[6n\x1b[?6n")
+			if got := readInputs(t, term, len(tt.want)); got != tt.want {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// Cursor positioning sequences are relative to the margins in origin mode and
+// absolute otherwise. The margins are rows 3 to 6 and columns 4 to 8 of a 10x8
+// screen.
+func TestCursorPositionOriginMode(t *testing.T) {
+	const (
+		rows    = "\x1b[3;6r"
+		columns = "\x1b[?69h\x1b[4;8s"
+		origin  = "\x1b[?6h"
+		both    = rows + columns + origin
+		rowsDOM = rows + origin
+		absolut = rows + columns
+		outside = "\x1b[1;1H\x1b7" + both + "\x1b8" // cursor above and left of the margins
+	)
+	tests := []struct {
+		name  string
+		input string
+		pos   uv.Position
+	}{
+		{"CUP origin", both + "\x1b[2;3H", uv.Pos(5, 3)},
+		{"CUP origin default", both + "\x1b[2;3H\x1b[H", uv.Pos(3, 2)},
+		{"CUP origin zero", both + "\x1b[2;3H\x1b[0;0H", uv.Pos(3, 2)},
+		{"CUP origin oversized", both + "\x1b[99;99H", uv.Pos(7, 5)},
+		{"CUP origin rows only", rowsDOM + "\x1b[2;3H", uv.Pos(2, 3)},
+		{"CUP origin rows only oversized", rowsDOM + "\x1b[99;99H", uv.Pos(9, 5)},
+		{"CUP absolute", absolut + "\x1b[2;3H", uv.Pos(2, 1)},
+		{"CUP absolute oversized", absolut + "\x1b[99;99H", uv.Pos(9, 7)},
+		{"HVP origin", both + "\x1b[2;3f", uv.Pos(5, 3)},
+		{"HVP origin default", both + "\x1b[2;3H\x1b[f", uv.Pos(3, 2)},
+		{"HVP origin zero", both + "\x1b[2;3H\x1b[0;0f", uv.Pos(3, 2)},
+		{"HVP origin oversized", both + "\x1b[99;99f", uv.Pos(7, 5)},
+		{"HVP origin rows only", rowsDOM + "\x1b[2;3f", uv.Pos(2, 3)},
+		{"HVP absolute", absolut + "\x1b[2;3f", uv.Pos(2, 1)},
+		{"HVP absolute oversized", absolut + "\x1b[99;99f", uv.Pos(9, 7)},
+
+		{"CHA origin", both + "\x1b[3;3H\x1b[3G", uv.Pos(5, 4)},
+		{"CHA origin first", both + "\x1b[3;3H\x1b[1G", uv.Pos(3, 4)},
+		{"CHA origin default", both + "\x1b[3;3H\x1b[G", uv.Pos(3, 4)},
+		{"CHA origin zero", both + "\x1b[3;3H\x1b[0G", uv.Pos(3, 4)},
+		{"CHA origin oversized", both + "\x1b[3;3H\x1b[99G", uv.Pos(7, 4)},
+		{"CHA origin rows only", rowsDOM + "\x1b[3;3H\x1b[99G", uv.Pos(9, 4)},
+		{"CHA absolute", absolut + "\x1b[4;5H\x1b[2G", uv.Pos(1, 3)},
+		{"CHA absolute zero", absolut + "\x1b[4;5H\x1b[0G", uv.Pos(0, 3)},
+		{"CHA absolute oversized", absolut + "\x1b[4;5H\x1b[99G", uv.Pos(9, 3)},
+
+		{"HPA origin", both + "\x1b[3;3H\x1b[3`", uv.Pos(5, 4)},
+		{"HPA origin first", both + "\x1b[3;3H\x1b[1`", uv.Pos(3, 4)},
+		{"HPA origin default", both + "\x1b[3;3H\x1b[`", uv.Pos(3, 4)},
+		{"HPA origin zero", both + "\x1b[3;3H\x1b[0`", uv.Pos(3, 4)},
+		{"HPA origin oversized", both + "\x1b[3;3H\x1b[99`", uv.Pos(7, 4)},
+		{"HPA origin rows only", rowsDOM + "\x1b[3;3H\x1b[99`", uv.Pos(9, 4)},
+		{"HPA absolute", absolut + "\x1b[4;5H\x1b[2`", uv.Pos(1, 3)},
+		{"HPA absolute oversized", absolut + "\x1b[4;5H\x1b[99`", uv.Pos(9, 3)},
+
+		{"VPA origin", both + "\x1b[3;3H\x1b[3d", uv.Pos(5, 4)},
+		{"VPA origin first", both + "\x1b[3;3H\x1b[1d", uv.Pos(5, 2)},
+		{"VPA origin default", both + "\x1b[3;3H\x1b[d", uv.Pos(5, 2)},
+		{"VPA origin zero", both + "\x1b[3;3H\x1b[0d", uv.Pos(5, 2)},
+		{"VPA origin oversized", both + "\x1b[3;3H\x1b[99d", uv.Pos(5, 5)},
+		{"VPA absolute", absolut + "\x1b[4;5H\x1b[2d", uv.Pos(4, 1)},
+		{"VPA absolute oversized", absolut + "\x1b[4;5H\x1b[99d", uv.Pos(4, 7)},
+
+		{"HPR origin", both + "\x1b[3;2H\x1b[2a", uv.Pos(6, 4)},
+		{"HPR origin default", both + "\x1b[3;2H\x1b[a", uv.Pos(5, 4)},
+		{"HPR origin zero", both + "\x1b[3;2H\x1b[0a", uv.Pos(5, 4)},
+		{"HPR origin oversized", both + "\x1b[3;2H\x1b[99a", uv.Pos(7, 4)},
+		{"HPR origin rows only", rowsDOM + "\x1b[3;2H\x1b[2a", uv.Pos(3, 4)},
+		{"HPR absolute", absolut + "\x1b[4;5H\x1b[2a", uv.Pos(6, 3)},
+		{"HPR absolute oversized", absolut + "\x1b[4;5H\x1b[99a", uv.Pos(9, 3)},
+
+		{"VPR origin", both + "\x1b[2;3H\x1b[1e", uv.Pos(5, 4)},
+		{"VPR origin default", both + "\x1b[2;3H\x1b[e", uv.Pos(5, 4)},
+		{"VPR origin zero", both + "\x1b[2;3H\x1b[0e", uv.Pos(5, 4)},
+		{"VPR origin oversized", both + "\x1b[2;3H\x1b[99e", uv.Pos(5, 5)},
+		{"VPR absolute", absolut + "\x1b[4;5H\x1b[2e", uv.Pos(4, 5)},
+		{"VPR absolute oversized", absolut + "\x1b[4;5H\x1b[99e", uv.Pos(4, 7)},
+
+		{"CHA origin outside", outside + "\x1b[1G", uv.Pos(3, 0)},
+		{"HPA origin outside", outside + "\x1b[2`", uv.Pos(4, 0)},
+		{"VPA origin outside", outside + "\x1b[2d", uv.Pos(0, 3)},
+		{"HPR origin outside", outside + "\x1b[1a", uv.Pos(1, 0)},
+		{"HPR origin outside oversized", outside + "\x1b[99a", uv.Pos(7, 0)},
+		{"VPR origin outside", outside + "\x1b[1e", uv.Pos(0, 1)},
+		{"VPR origin outside oversized", outside + "\x1b[99e", uv.Pos(0, 5)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			term := newTestTerminal(t, 10, 8)
+			term.WriteString(tt.input)
+			if pos := term.CursorPosition(); pos != tt.pos {
+				t.Errorf("cursor position doesn't match: want %v, got %v", tt.pos, pos)
+			}
+		})
 	}
 }
