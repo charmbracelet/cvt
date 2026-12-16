@@ -173,10 +173,7 @@ func (e *Emulator) SetCell(x, y int, c *uv.Cell) {
 
 // WidthMethod returns the width method used by the terminal.
 func (e *Emulator) WidthMethod() uv.WidthMethod {
-	if e.isModeSet(ansi.ModeUnicodeCore) {
-		return ansi.GraphemeWidth
-	}
-	return ansi.WcWidth
+	return ansi.GraphemeWidth
 }
 
 // Draw implements the [uv.Drawable] interface.
@@ -506,9 +503,8 @@ func (e *Emulator) logf(format string, v ...any) {
 	}
 }
 
-// Scrollback returns the scrollback buffer for the main screen.
-// Returns nil if the terminal is in alternate screen mode, as the alternate
-// screen typically doesn't use scrollback.
+// Scrollback returns the scrollback buffer of the main screen, also while the
+// alternate screen is active, since the alternate screen has none.
 func (e *Emulator) Scrollback() *Scrollback {
 	// Return main screen's scrollback only
 	return e.scrs[0].Scrollback()
