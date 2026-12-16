@@ -31,8 +31,8 @@ type Emulator struct {
 	scr  *Screen
 
 	// While synchronized output is on, the getters read syncScr, a copy of the
-	// screen taken when it was set, instead of the live screen. syncStart is
-	// when that was, and is zero when it is off.
+	// screen and its images taken when it was set, instead of the live
+	// screen. syncStart is when that was, and is zero when it is off.
 	syncScr   Screen
 	syncStart time.Time
 
@@ -207,7 +207,19 @@ func (e *Emulator) beginSync() {
 		copy(snap.buf.Lines[y], line)
 	}
 	snap.cur = s.cur
+	// Scrolling moves the images, so they are copied too.
+	snap.gfx.placements = make([]*placement, len(s.gfx.placements))
+	for i, p := range s.gfx.placements {
+		c := *p
+		snap.gfx.placements[i] = &c
+	}
 	e.syncStart = time.Now()
+}
+
+// endSync ends synchronized output, letting go of the images it held.
+func (e *Emulator) endSync() {
+	e.syncStart = time.Time{}
+	e.syncScr.gfx.placements = nil
 }
 
 // Touched returns the touched lines in the current screen buffer.
@@ -227,7 +239,7 @@ func (e *Emulator) String() string {
 // links encoded as ANSI escape codes.
 //
 // While synchronized output (DEC private mode 2026) is set, Render,
-// [Emulator.String], [Emulator.CellAt], [Emulator.Draw],
+// [Emulator.String], [Emulator.CellAt], [Emulator.Draw], [Emulator.Images],
 // [Emulator.CursorPosition], [Emulator.CursorHidden] and
 // [Emulator.CursorStyle] show the screen as it was when the mode was set,
 // while writes keep updating the live screen. The live screen shows again once
@@ -330,7 +342,7 @@ func (e *Emulator) CursorStyle() (style CursorStyle, blink bool) {
 
 // Resize resizes the terminal. It ends synchronized output.
 func (e *Emulator) Resize(width int, height int) {
-	e.syncStart = time.Time{}
+	e.endSync()
 	x, y := e.scr.CursorPosition()
 	if e.atPhantom {
 		if x < width-1 {

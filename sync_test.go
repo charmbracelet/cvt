@@ -103,6 +103,22 @@ func TestSynchronizedOutputAltScreen(t *testing.T) {
 	}
 }
 
+// TestSynchronizedOutputImages verifies that the images are held back with
+// the screen.
+func TestSynchronizedOutputImages(t *testing.T) {
+	const img = "\x1b_Ga=T,f=24,s=1,v=1;AAAA\x1b\\"
+	e := newTestTerminal(t, 10, 4)
+	e.WriteString("a\r\nb\r\n" + img + "\x1b[?2026h\r\n\r\n\r\n" + img)
+
+	if got := e.Images(); len(got) != 1 || got[0].Bounds != uv.Rect(0, 2, 1, 1) {
+		t.Fatalf("Images() = %v, want the one at row 2", got)
+	}
+	e.WriteString("\x1b[?2026l")
+	if got := e.Images(); len(got) != 2 || got[0].Bounds != uv.Rect(0, 0, 1, 1) {
+		t.Fatalf("Images() = %v, want the live ones", got)
+	}
+}
+
 // TestSynchronizedOutputRequestMode verifies DECRQM reports the mode.
 func TestSynchronizedOutputRequestMode(t *testing.T) {
 	tests := []struct {
