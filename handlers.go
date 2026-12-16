@@ -214,6 +214,7 @@ func (e *Emulator) registerDefaultHandlers() {
 	e.registerDefaultCsiHandlers()
 	e.registerDefaultEscHandlers()
 	e.registerDefaultOscHandlers()
+	e.RegisterApcHandler(e.handleGraphics)
 }
 
 // registerDefaultCcHandlers registers the default control character handlers.
@@ -255,6 +256,16 @@ func (e *Emulator) registerDefaultCcHandlers() {
 				e.carriageReturn()
 				return true
 			})
+		case ansi.SO: // Shift Out [ansi.SO]
+			e.registerCcHandler(i, func() bool {
+				e.gl = 1
+				return true
+			})
+		case ansi.SI: // Shift In [ansi.SI]
+			e.registerCcHandler(i, func() bool {
+				e.gl = 0
+				return true
+			})
 		}
 	}
 
@@ -270,14 +281,9 @@ func (e *Emulator) registerDefaultCcHandlers() {
 				e.reverseIndex()
 				return true
 			})
-		case ansi.SO: // Shift Out [ansi.SO]
+		case ansi.NEL: // Next Line [ansi.NEL]
 			e.registerCcHandler(i, func() bool {
-				e.gl = 1
-				return true
-			})
-		case ansi.SI: // Shift In [ansi.SI]
-			e.registerCcHandler(i, func() bool {
-				e.gl = 0
+				e.nextLine()
 				return true
 			})
 		case ansi.IND: // Index [ansi.IND]
@@ -410,6 +416,12 @@ func (e *Emulator) registerDefaultEscHandlers() {
 		return true
 	})
 
+	e.RegisterEscHandler('E', func() bool {
+		// Next Line [ansi.NEL]
+		e.nextLine()
+		return true
+	})
+
 	e.RegisterEscHandler('H', func() bool {
 		// Horizontal Tab Set [ansi.HTS]
 		e.horizontalTabSet()
@@ -419,6 +431,18 @@ func (e *Emulator) registerDefaultEscHandlers() {
 	e.RegisterEscHandler('M', func() bool {
 		// Reverse Index [ansi.RI]
 		e.reverseIndex()
+		return true
+	})
+
+	e.RegisterEscHandler('N', func() bool {
+		// Single Shift 2 [ansi.SS2]
+		e.gsingle = 2
+		return true
+	})
+
+	e.RegisterEscHandler('O', func() bool {
+		// Single Shift 3 [ansi.SS3]
+		e.gsingle = 3
 		return true
 	})
 
@@ -457,48 +481,61 @@ func (e *Emulator) registerDefaultEscHandlers() {
 		e.gr = 1
 		return true
 	})
+
+	e.RegisterEscHandler('\\', func() bool {
+		// String Terminator [ansi.ST], which ends an OSC, DCS or APC and
+		// does nothing on its own.
+		return true
+	})
+}
+
+// countParam returns the first parameter as a count. Like in xterm, a count of
+// 0 is 1, as if the parameter was left out.
+func countParam(params ansi.Params) int {
+	n, _, _ := params.Param(0, 1)
+	return max(n, 1)
 }
 
 // registerDefaultCsiHandlers registers the default CSI escape sequence handlers.
 func (e *Emulator) registerDefaultCsiHandlers() {
 	e.RegisterCsiHandler('@', func(params ansi.Params) bool {
 		// Insert Character [ansi.ICH]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.scr.InsertCell(n)
 		return true
 	})
 
 	e.RegisterCsiHandler('A', func(params ansi.Params) bool {
 		// Cursor Up [ansi.CUU]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.moveCursor(0, -n)
 		return true
 	})
 
 	e.RegisterCsiHandler('B', func(params ansi.Params) bool {
 		// Cursor Down [ansi.CUD]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.moveCursor(0, n)
 		return true
 	})
 
 	e.RegisterCsiHandler('C', func(params ansi.Params) bool {
 		// Cursor Forward [ansi.CUF]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.moveCursor(n, 0)
 		return true
 	})
 
 	e.RegisterCsiHandler('D', func(params ansi.Params) bool {
 		// Cursor Backward [ansi.CUB]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.moveCursor(-n, 0)
 		return true
 	})
 
 	e.RegisterCsiHandler('E', func(params ansi.Params) bool {
 		// Cursor Next Line [ansi.CNL]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.moveCursor(0, n)
 		e.carriageReturn()
 		return true
@@ -506,7 +543,7 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 
 	e.RegisterCsiHandler('F', func(params ansi.Params) bool {
 		// Cursor Previous Line [ansi.CPL]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.moveCursor(0, -n)
 		e.carriageReturn()
 		return true
@@ -515,31 +552,25 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 	e.RegisterCsiHandler('G', func(params ansi.Params) bool {
 		// Cursor Horizontal Absolute [ansi.CHA]
 		n, _, _ := params.Param(0, 1)
-		_, y := e.scr.CursorPosition()
-		e.setCursor(n-1, y)
+		_, y := e.cursorPosition()
+		e.setCursorPosition(max(n, 1)-1, y)
 		return true
 	})
 
-	e.RegisterCsiHandler('H', func(params ansi.Params) bool {
-		// Cursor Position [ansi.CUP]
-		width, height := e.Width(), e.Height()
+	cup := func(params ansi.Params) bool {
+		// Cursor Position [ansi.CUP] and Horizontal and Vertical Position
+		// [ansi.HVP]
 		row, _, _ := params.Param(0, 1)
 		col, _, _ := params.Param(1, 1)
-		if row < 1 {
-			row = 1
-		}
-		if col < 1 {
-			col = 1
-		}
-		y := min(height-1, row-1)
-		x := min(width-1, col-1)
-		e.setCursorPosition(x, y)
+		e.setCursorPosition(max(col, 1)-1, max(row, 1)-1)
 		return true
-	})
+	}
+	e.RegisterCsiHandler('H', cup)
+	e.RegisterCsiHandler('f', cup)
 
 	e.RegisterCsiHandler('I', func(params ansi.Params) bool {
 		// Cursor Horizontal Tabulation [ansi.CHT]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.nextTab(n)
 		return true
 	})
@@ -564,13 +595,8 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 			if c := e.scr.blankCell(); c != nil {
 				e.scr.Fill(c)
 			}
-		case 3: // erase display (including scrollback in some terminals)
-			// For ED 3, we clear the screen but also clear scrollback
-			// This matches xterm behavior where ESC[3J clears scrollback
-			e.scr.Clear()
-			if sb := e.scr.Scrollback(); sb != nil {
-				sb.Clear()
-			}
+		case 3: // Erase saved lines, which are kept for the main screen only.
+			e.ClearScrollback()
 		default:
 			return false
 		}
@@ -602,7 +628,7 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 
 	e.RegisterCsiHandler('L', func(params ansi.Params) bool {
 		// Insert Line [ansi.IL]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		if e.scr.InsertLine(n) {
 			// Move the cursor to the left margin.
 			e.scr.setCursorX(0, true)
@@ -612,7 +638,7 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 
 	e.RegisterCsiHandler('M', func(params ansi.Params) bool {
 		// Delete Line [ansi.DL]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		if e.scr.DeleteLine(n) {
 			// If the line was deleted successfully, move the cursor to the
 			// left.
@@ -624,21 +650,21 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 
 	e.RegisterCsiHandler('P', func(params ansi.Params) bool {
 		// Delete Character [ansi.DCH]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.scr.DeleteCell(n)
 		return true
 	})
 
 	e.RegisterCsiHandler('S', func(params ansi.Params) bool {
 		// Scroll Up [ansi.SU]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.scr.ScrollUp(n)
 		return true
 	})
 
 	e.RegisterCsiHandler('T', func(params ansi.Params) bool {
 		// Scroll Down [ansi.SD]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.scr.ScrollDown(n)
 		return true
 	})
@@ -654,14 +680,14 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 
 	e.RegisterCsiHandler('X', func(params ansi.Params) bool {
 		// Erase Character [ansi.ECH]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.eraseCharacter(n)
 		return true
 	})
 
 	e.RegisterCsiHandler('Z', func(params ansi.Params) bool {
 		// Cursor Backward Tabulation [ansi.CBT]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.prevTab(n)
 		return true
 	})
@@ -669,24 +695,22 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 	e.RegisterCsiHandler('`', func(params ansi.Params) bool {
 		// Horizontal Position Absolute [ansi.HPA]
 		n, _, _ := params.Param(0, 1)
-		width := e.Width()
-		_, y := e.scr.CursorPosition()
-		e.setCursorPosition(min(width-1, n-1), y)
+		_, y := e.cursorPosition()
+		e.setCursorPosition(max(n, 1)-1, y)
 		return true
 	})
 
 	e.RegisterCsiHandler('a', func(params ansi.Params) bool {
 		// Horizontal Position Relative [ansi.HPR]
-		n, _, _ := params.Param(0, 1)
-		width := e.Width()
-		x, y := e.scr.CursorPosition()
-		e.setCursorPosition(min(width-1, x+n), y)
+		n := countParam(params)
+		x, y := e.cursorPosition()
+		e.setCursorPosition(x+n, y)
 		return true
 	})
 
 	e.RegisterCsiHandler('b', func(params ansi.Params) bool {
 		// Repeat Previous Character [ansi.REP]
-		n, _, _ := params.Param(0, 1)
+		n := countParam(params)
 		e.repeatPreviousCharacter(n)
 		return true
 	})
@@ -702,7 +726,6 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		attrs := []int{
 			62, // VT220
 			1,  // 132 columns
-			6,  // Selective Erase
 			22, // ANSI color
 		}
 		if e.cb.WriteClipboard != nil {
@@ -731,29 +754,16 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 	e.RegisterCsiHandler('d', func(params ansi.Params) bool {
 		// Vertical Position Absolute [ansi.VPA]
 		n, _, _ := params.Param(0, 1)
-		height := e.Height()
-		x, _ := e.scr.CursorPosition()
-		e.setCursorPosition(x, min(height-1, n-1))
+		x, _ := e.cursorPosition()
+		e.setCursorPosition(x, max(n, 1)-1)
 		return true
 	})
 
 	e.RegisterCsiHandler('e', func(params ansi.Params) bool {
 		// Vertical Position Relative [ansi.VPR]
-		n, _, _ := params.Param(0, 1)
-		height := e.Height()
-		x, y := e.scr.CursorPosition()
-		e.setCursorPosition(x, min(height-1, y+n))
-		return true
-	})
-
-	e.RegisterCsiHandler('f', func(params ansi.Params) bool {
-		// Horizontal and Vertical Position [ansi.HVP]
-		width, height := e.Width(), e.Height()
-		row, _, _ := params.Param(0, 1)
-		col, _, _ := params.Param(1, 1)
-		y := min(height-1, row-1)
-		x := min(width-1, col-1)
-		e.setCursor(x, y)
+		n := countParam(params)
+		x, y := e.cursorPosition()
+		e.setCursorPosition(x, y+n)
 		return true
 	})
 
@@ -816,7 +826,7 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 			// See: https://vt100.net/docs/vt510-rm/DSR-OS.html
 			_, _ = io.WriteString(e.pw, ansi.DeviceStatusReport(ansi.DECStatusReport(0)))
 		case 6: // Cursor Position Report [ansi.CPR]
-			x, y := e.scr.CursorPosition()
+			x, y := e.cursorPosition()
 			_, _ = io.WriteString(e.pw, ansi.CursorPositionReport(y+1, x+1))
 		default:
 			return false
@@ -833,7 +843,7 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 
 		switch n {
 		case 6: // Extended Cursor Position Report [ansi.DECXCPR]
-			x, y := e.scr.CursorPosition()
+			x, y := e.cursorPosition()
 			_, _ = io.WriteString(e.pw, ansi.ExtendedCursorPositionReport(y+1, x+1, 0)) // We don't support page numbers //nolint:errcheck
 		default:
 			return false
@@ -860,12 +870,56 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		if param, _, ok := params.Param(0, 0); ok && param > n {
 			n = param
 		}
+		if n > 6 {
+			return false
+		}
 		blink := n == 0 || n%2 == 1
 		style := n / 2
 		if !blink {
 			style--
 		}
 		e.scr.setCursorStyle(CursorStyle(style), blink)
+		return true
+	})
+
+	e.RegisterCsiHandler('t', func(params ansi.Params) bool {
+		// Window manipulation [ansi.XTWINOPS]. Like xterm by default, reports
+		// of the icon name and title (20 and 21) are not supported, since they
+		// would let a program inject text into the input, and the window
+		// can't be manipulated.
+		op, _, _ := params.Param(0, 0)
+		rows, cols := e.Height(), e.Width()
+		switch op {
+		case 11: // Report window state: not iconified.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(1))
+		case 13: // Report window position.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(3, 0, 0))
+		case 14: // Report the text area size in pixels.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(4, rows*e.cellHeight, cols*e.cellWidth))
+		case 15: // Report the screen size in pixels.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(5, rows*e.cellHeight, cols*e.cellWidth))
+		case 16: // Report the cell size in pixels.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(6, e.cellHeight, e.cellWidth))
+		case 18: // Report the text area size in cells.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(8, rows, cols))
+		case 19: // Report the screen size in cells.
+			_, _ = io.WriteString(e.pw, ansi.WindowOp(9, rows, cols))
+		case 22, 23: // Push and pop the icon name and title.
+			which, _, _ := params.Param(1, 0)
+			if which > titleWindow {
+				return false
+			}
+			if which == 0 {
+				which = titleIcon | titleWindow
+			}
+			if op == 22 {
+				e.pushTitle(which)
+			} else {
+				e.popTitle(which)
+			}
+		default:
+			return false
+		}
 		return true
 	})
 
