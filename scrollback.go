@@ -325,14 +325,21 @@ func (s *Scrollback) rewrap(width int) {
 // The line belongs to the scrollback buffer and may be overwritten once
 // another line is added.
 func (s *Scrollback) Line(index int) uv.Line {
+	line, _ := s.row(index)
+	return line
+}
+
+// row returns the line at the given index, and whether it continues on the
+// next one.
+func (s *Scrollback) row(index int) (uv.Line, wrapKind) {
 	if s == nil || index < 0 || index >= len(s.lines) {
-		return nil
+		return nil, noWrap
 	}
 	index += s.head
 	if index >= len(s.lines) {
 		index -= len(s.lines)
 	}
-	return s.lines[index]
+	return s.lines[index], s.wrapped[index]
 }
 
 // Lines returns all lines in the scrollback buffer.
