@@ -117,7 +117,7 @@ func TestMarks(t *testing.T) {
 		{"erase above", 10, 3, 0, mark("A") + "a\r\n" + mark("A") + "b\r\n" + mark("A") + "c\x1b[2;1H\x1b[1J", [2]int{}, PromptStart, []int{2}},
 		{"erase screen goes with the lines", 10, 4, 0, mark("A") + "a\r\nb\r\n" + mark("A") + "c\x1b[2J", [2]int{}, PromptStart, []int{-3, -1}},
 		{"erase blank rows", 10, 4, 0, mark("A") + "\x1b[2J", [2]int{}, PromptStart, nil},
-		{"erase display and scrollback", 10, 2, 0, mark("A") + "1\r\n2\r\n3" + mark("A") + "\x1b[3J", [2]int{}, PromptStart, nil},
+		{"erase saved lines", 10, 2, 0, mark("A") + "1\r\n2\r\n3" + mark("A") + "\x1b[3J", [2]int{}, PromptStart, []int{1}},
 		{"full reset", 10, 3, 0, mark("A") + "a\r\n" + mark("B") + "b\x1bc", [2]int{}, PromptStart, nil},
 		{"erase line", 10, 3, 0, mark("A") + "$ prompt\x1b[2K", [2]int{}, PromptStart, []int{0}},
 		{"erase line from the start", 10, 3, 0, mark("A") + "$ prompt\r\x1b[K", [2]int{}, PromptStart, []int{0}},

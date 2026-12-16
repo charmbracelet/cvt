@@ -1,6 +1,7 @@
 package cvt
 
 import (
+	"image/color"
 	"regexp"
 	"testing"
 	"time"
@@ -94,6 +95,34 @@ func TestSafeEmulatorMarksWhileWriting(t *testing.T) {
 	if got := se.Marks(PromptStart); len(got) != 100 {
 		t.Fatalf("got %d marks, want 100", len(got))
 	}
+}
+
+func TestSafeEmulatorSetDefaultColorsWhileWriting(t *testing.T) {
+	se := NewSafeEmulator(10, 2)
+	defer se.Close() //nolint:errcheck
+	go func() {
+		buf := make([]byte, 64)
+		for {
+			if _, err := se.Read(buf); err != nil {
+				return
+			}
+		}
+	}()
+	_, _ = se.Write([]byte("\x1b[?2031h"))
+
+	done := make(chan struct{})
+	go func() {
+		for range 100 {
+			_, _ = se.Write([]byte("\x1b[?2004h\x1b[?2004l"))
+		}
+		close(done)
+	}()
+	for i := range 100 {
+		se.SetDefaultBackgroundColor(color.Gray{Y: uint8(i % 2 * 255)})
+		se.SetDefaultForegroundColor(color.White)
+		se.SetDefaultCursorColor(color.White)
+	}
+	<-done
 }
 
 func TestSafeEmulatorCloseWhileReading(t *testing.T) {

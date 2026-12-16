@@ -53,6 +53,35 @@ type Callbacks struct {
 	// current working directory changes.
 	WorkingDirectory func(string)
 
+	// WriteClipboard callback. When set, this function is called when the
+	// program sets or clears a selection with OSC 52. The selection is the
+	// first valid selection character of the OSC 52 target list (c, p, q, s,
+	// or 0-7), or 'c' when the list is empty or has none. Empty data clears
+	// the selection. Invalid base64 data is ignored. Programs are told the
+	// terminal supports OSC 52 only when this is set.
+	WriteClipboard func(selection byte, data []byte)
+
+	// ReadClipboard callback. When set, this function is called when the
+	// program queries a selection with OSC 52, using the same selection
+	// character as WriteClipboard. If it returns true, its data is sent back
+	// to the program. Clipboard reads are a security risk, so queries are
+	// ignored unless this callback is set.
+	ReadClipboard func(selection byte) ([]byte, bool)
+
+	// Notify callback. When set, this function is called when the terminal
+	// receives a desktop notification request, either through OSC 9 (empty
+	// title) or OSC 777 ; notify. The title and body come unchecked from the
+	// program, so a host should sanitize them before showing them.
+	Notify func(title, body string)
+
+	// Progress callback. When set, this function is called when the terminal
+	// receives a progress report through OSC 9 ; 4 (ConEmu, Windows Terminal).
+	// The state is 0 to remove the progress, 1 for normal, 2 for error, 3 for
+	// indeterminate, or 4 for warning. The progress is a percentage clamped to
+	// 0-100, or -1 when it is left out, which for a warning means keeping the
+	// last one.
+	Progress func(state, progress int)
+
 	// SemanticPrompt callback. When set, this function is called for each
 	// shell integration mark that the shell sends with OSC 133. exitCode is
 	// the status the shell sends with [CommandEnd], and -1 when there is none
