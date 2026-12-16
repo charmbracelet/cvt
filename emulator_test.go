@@ -3279,3 +3279,16 @@ func TestCursorPositionOriginMode(t *testing.T) {
 		})
 	}
 }
+
+// TestXTVERSION verifies CSI > q and CSI > 0 q report the terminal name and
+// that other parameters are ignored.
+func TestXTVERSION(t *testing.T) {
+	e := newTestTerminal(t, 20, 5)
+
+	go func() { _, _ = e.WriteString("\x1b[>1q\x1b[>q\x1b[>0q") }()
+
+	const want = "\x1bP>|cvt\x1b\\"
+	if got := readInputs(t, e, 2*len(want)); got != want+want {
+		t.Fatalf("expected %q, got %q", want+want, got)
+	}
+}
