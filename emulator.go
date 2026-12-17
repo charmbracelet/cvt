@@ -90,6 +90,13 @@ type Emulator struct {
 	// upload is the chunked transfer of an image in progress.
 	upload *upload
 
+	// sixelRegisters is the number of color registers of a sixel image, or
+	// zero for the default.
+	sixelRegisters int
+	// sixelData is the data of the sixel image being received, which is
+	// collected apart from the parser, or nil outside of sixel images.
+	sixelData []byte
+
 	// I/O pipes.
 	pr *io.PipeReader
 	pw *io.PipeWriter
@@ -450,7 +457,23 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 				}
 			}
 		}
-		e.parser.Advance(p[i])
+		if !e.reference && e.sixelData != nil && e.parser.State() == parser.DcsStringState {
+			// Sixel data is taken in runs of bytes that the parser would
+			// only collect, but for the last one, which the parser gets so
+			// that it knows what precedes the next byte.
+			j := i
+			for j < len(p) && p[j] < 0x80 && p[j] != ansi.CAN && p[j] != ansi.SUB && p[j] != ansi.ESC {
+				j++
+			}
+			if j-i > 1 {
+				e.sixelData = append(e.sixelData, p[i:min(j-1, i+sixelMaxData-len(e.sixelData))]...)
+				i = j - 1
+			}
+		}
+		action := e.parser.Advance(p[i])
+		if action == parser.StartAction || e.sixelData != nil {
+			e.collectSixelData(action, p[i])
+		}
 		i++
 	}
 	// Flush the last cluster once the whole slice is written. Every sequence

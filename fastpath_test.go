@@ -2,10 +2,12 @@ package cvt
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"math/rand/v2"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -42,7 +44,7 @@ func fuzzStream(r *rand.Rand, tokens int) []byte {
 		}
 	}
 	for range tokens {
-		switch r.IntN(24) {
+		switch r.IntN(25) {
 		case 0, 1, 2, 3:
 			word(1 + r.IntN(12))
 		case 4:
@@ -99,6 +101,11 @@ func fuzzStream(r *rand.Rand, tokens int) []byte {
 			}
 		case 22:
 			b.WriteString("\x1b[2J\x1b[H")
+		case 23:
+			// A sixel image, which text written over it cuts, with some of
+			// what the parser has to see in its data.
+			fill := []string{"", "-", "\r\n", "é", "Ĝ", "$", "\x18"}[r.IntN(7)]
+			fmt.Fprintf(&b, "\x1bP0;1q\"1;1;%d;%d#1!%d~%s#1~\x1b\\", 1+r.IntN(40), 1+r.IntN(60), 1+r.IntN(40), fill)
 		default:
 			if r.IntN(20) == 0 {
 				b.WriteString("\x1bc")
@@ -252,6 +259,9 @@ func compareEmulators(a, b *Emulator) string {
 		if sa.scroll != sb.scroll {
 			return fmt.Sprintf("screen %d scroll region: %v != %v", i, sa.scroll, sb.scroll)
 		}
+		if pa, pb := placementsString(sa), placementsString(sb); pa != pb {
+			return fmt.Sprintf("screen %d placements: %s != %s", i, pa, pb)
+		}
 		if la, lb := sa.scrollback.Len(), sb.scrollback.Len(); la != lb {
 			return fmt.Sprintf("screen %d scrollback length: %d != %d", i, la, lb)
 		}
@@ -284,6 +294,20 @@ func compareEmulators(a, b *Emulator) string {
 		return "parser state differs"
 	}
 	return ""
+}
+
+// placementsString describes the placements of a screen, in an order that
+// does not depend on the order they were cut in.
+func placementsString(s *Screen) string {
+	ps := slices.Clone(s.gfx.placements)
+	slices.SortFunc(ps, func(a, b *placement) int {
+		return cmp.Or(cmp.Compare(a.img.seq, b.img.seq), cmp.Compare(a.pos.Y, b.pos.Y), cmp.Compare(a.pos.X, b.pos.X))
+	})
+	var b strings.Builder
+	for _, p := range ps {
+		fmt.Fprintf(&b, "%d:%v+%dx%d%v ", p.img.seq, p.pos, p.cols, p.rows, p.src)
+	}
+	return b.String()
 }
 
 // checkUsedBounds checks the invariant of the written width of lines: all the

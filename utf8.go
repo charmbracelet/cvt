@@ -182,13 +182,18 @@ func (e *Emulator) printASCIICells(chars []byte) {
 
 	awm := e.autoWrap
 	cell := uv.Cell{Width: 1, Style: scr.cursorPen(), Link: scr.cursorLink()}
-	for _, c := range chars {
+	cut := scr.gfx.sixels > 0
+	for i, c := range chars {
 		x, y := scr.CursorPosition()
 		if e.atPhantom && awm {
 			scr.wrapLine(y, width)
 			e.index()
 			_, y = scr.CursorPosition()
 			x = 0
+		}
+		if cut && (i == 0 || x == 0) {
+			// Cut the sixel images under the cells the run writes in this row.
+			scr.cutSixels(uv.Rect(x, y, min(len(chars)-i, width-x), 1))
 		}
 
 		cell.Content = asciiStrings[c]
@@ -291,6 +296,9 @@ func (e *Emulator) handleGrapheme(content string, width int) {
 		e.scr.markUsed(y, area.Max.X)
 	}
 
+	if e.scr.gfx.sixels > 0 {
+		e.scr.cutSixels(uv.Rect(x, y, cell.Width, 1))
+	}
 	e.scr.SetCell(x, y, &cell)
 
 	// Handle phantom state at the end of the line

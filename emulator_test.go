@@ -3645,7 +3645,7 @@ func termText(term *Emulator) []string {
 
 func TestPrimaryDeviceAttributes(t *testing.T) {
 	e := newTestTerminal(t, 20, 5)
-	const want = "\x1b[?62;1;22;28c"
+	const want = "\x1b[?62;1;4;22;28c"
 	done := make(chan string, 1)
 	go func() { done <- readInputs(t, e, len(want)) }()
 	if _, err := e.WriteString("\x1b[c"); err != nil {

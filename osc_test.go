@@ -222,7 +222,7 @@ func TestClipboardWrite(t *testing.T) {
 func TestClipboardQuery(t *testing.T) {
 	t.Parallel()
 
-	const da1 = "\x1b[?62;1;22;28c"
+	const da1 = "\x1b[?62;1;4;22;28c"
 	tests := []struct {
 		name string
 		cb   func(selection byte) ([]byte, bool)
@@ -264,8 +264,8 @@ func TestPrimaryDeviceAttributesClipboard(t *testing.T) {
 		cb   Callbacks
 		want string
 	}{
-		{"no clipboard", Callbacks{}, "\x1b[?62;1;22;28c"},
-		{"clipboard", Callbacks{WriteClipboard: func(byte, []byte) {}}, "\x1b[?62;1;22;28;52c"},
+		{"no clipboard", Callbacks{}, "\x1b[?62;1;4;22;28c"},
+		{"clipboard", Callbacks{WriteClipboard: func(byte, []byte) {}}, "\x1b[?62;1;4;22;28;52c"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
