@@ -241,6 +241,11 @@ func (e *Emulator) registerDefaultDcsHandlers() {
 		e.handleXtgettcap(data)
 		return true
 	})
+
+	e.RegisterDcsHandler(ansi.Command(0, 0, 'q'), func(params ansi.Params, data []byte) bool {
+		// Sixel graphics
+		return e.handleSixel(params, data)
+	})
 }
 
 // registerDefaultCcHandlers registers the default control character handlers.
@@ -683,10 +688,22 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 			rect2 := uv.Rect(0, y+1, width, height-y-1) // next line onwards
 			e.scr.FillArea(e.scr.blankCell(), rect1)
 			e.scr.FillArea(e.scr.blankCell(), rect2)
+			// Like xterm, erasing from the top-left corner erases the screen, and
+			// the cursor line keeps its images otherwise.
+			if x == 0 && y == 0 {
+				rect2 = e.scr.Bounds()
+			}
+			e.scr.cutSixels(rect2)
 			e.scr.clearMarks(y+1, height)
 		case 1: // Erase screen above (including cursor)
 			rect := uv.Rect(0, 0, width, y+1)
 			e.scr.FillArea(e.scr.blankCell(), rect)
+			// Like xterm, erasing to the bottom-right corner erases the screen,
+			// and the cursor line keeps its images otherwise.
+			if x < width-1 || y < height-1 {
+				rect.Max.Y = y
+			}
+			e.scr.cutSixels(rect)
 			e.scr.clearMarks(0, y+1)
 		case 2: // erase screen
 			// Save screen content to scrollback before clearing
@@ -825,6 +842,7 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		attrs := []int{
 			62, // VT220
 			1,  // 132 columns
+			4,  // Sixel graphics
 			22, // ANSI color
 			28, // Rectangular editing
 		}
@@ -834,6 +852,8 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		_, _ = io.WriteString(e.pw, ansi.PrimaryDeviceAttributes(attrs...))
 		return true
 	})
+
+	e.RegisterCsiHandler(ansi.Command('?', 0, 'S'), e.handleGraphicsAttributes)
 
 	e.RegisterCsiHandler(ansi.Command('>', 0, 'c'), func(params ansi.Params) bool {
 		// Secondary Device Attributes [ansi.DA2]
@@ -1047,7 +1067,9 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 
 	e.RegisterCsiHandler(ansi.Command(0, '$', 'z'), func(params ansi.Params) bool {
 		// Erase Rectangular Area [ansi.DECERA]
-		e.scr.FillArea(e.scr.blankCell(), e.rectArea(params, 0))
+		area := e.rectArea(params, 0)
+		e.scr.FillArea(e.scr.blankCell(), area)
+		e.scr.cutSixels(area)
 		return true
 	})
 

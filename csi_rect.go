@@ -81,12 +81,14 @@ func (e *Emulator) fillRect(params ansi.Params) bool {
 	if ch < ' ' || ch > 0xff || ch >= 0x7f && ch < 0xa0 {
 		return false
 	}
+	area := e.rectArea(params, 1)
 	e.scr.FillArea(&uv.Cell{
 		Content: string(rune(ch)),
 		Width:   1,
 		Style:   e.scr.cursorPen(),
 		Link:    e.scr.cursorLink(),
-	}, e.rectArea(params, 1))
+	}, area)
+	e.scr.cutSixels(area)
 	return true
 }
 

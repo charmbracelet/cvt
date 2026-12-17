@@ -14,6 +14,9 @@ import (
 // handleDcs handles a DCS escape sequence.
 func (e *Emulator) handleDcs(cmd ansi.Cmd, params ansi.Params, data []byte) {
 	e.flushGrapheme() // Flush any pending grapheme before handling DCS sequences.
+	if e.sixelData != nil {
+		data = e.sixelData
+	}
 	if !e.handlers.handleDcs(cmd, params, data) {
 		e.logf("unhandled sequence: DCS %q %q", paramsString(cmd, params), data)
 	}

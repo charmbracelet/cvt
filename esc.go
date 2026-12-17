@@ -25,6 +25,7 @@ func (e *Emulator) fullReset() {
 	e.scrs[0].Reset()
 	e.scrs[1].Reset()
 	e.upload = nil
+	e.sixelRegisters = 0
 	e.resetTabStops()
 	e.titleStack = nil
 
@@ -71,6 +72,7 @@ func (e *Emulator) softReset() {
 // alignmentTest performs a screen alignment test as in DECALN.
 func (e *Emulator) alignmentTest() {
 	e.scr.resetMargins()
+	e.scr.cutSixels(e.scr.Bounds())
 	e.scr.Fill(&uv.Cell{Content: "E", Width: 1})
 	e.setCursor(0, 0)
 }

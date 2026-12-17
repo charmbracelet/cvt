@@ -44,8 +44,8 @@ var (
 	maxTransfer = maxImageStorage
 )
 
-// ImagePlacement is an image a program put on the screen with the kitty
-// graphics protocol.
+// ImagePlacement is an image a program put on the screen, with the kitty
+// graphics protocol or as a sixel.
 //
 // A host draws the part of Image given by Source scaled to fill Bounds, minus
 // Offset: the image starts Offset pixels to the right and below the top-left
@@ -111,6 +111,9 @@ type placement struct {
 	// cell is the size of a cell in pixels when it was placed.
 	cell image.Point
 	z    int
+	// sixel is set for the placements of sixel images, which unlike those of
+	// kitty are cut where text is written over them.
+	sixel bool
 }
 
 func (p *placement) bounds() uv.Rectangle {
@@ -157,6 +160,8 @@ type graphics struct {
 	nextID int
 	// last is the newest image.
 	last *kimage
+	// sixels is the number of placements of sixel images.
+	sixels int
 }
 
 // byNumber returns the newest image with the number, or nil.
@@ -249,6 +254,9 @@ func (g *graphics) removePlacements(drop func(*placement) bool, free bool) {
 		if !drop(p) {
 			return false
 		}
+		if p.sixel {
+			g.sixels--
+		}
 		if p.img.refs--; p.img.refs == 0 && (free || p.img.id == 0) {
 			unused = append(unused, p.img)
 		}
@@ -257,6 +265,26 @@ func (g *graphics) removePlacements(drop func(*placement) bool, free bool) {
 	for _, im := range unused {
 		g.free(im)
 	}
+}
+
+// addPlacement adds a placement, removing the oldest one if there are too many.
+func (g *graphics) addPlacement(p *placement) {
+	p.img.refs++
+	g.placements = append(g.placements, p)
+	if p.sixel {
+		g.sixels++
+	}
+	g.trimPlacements()
+}
+
+// trimPlacements removes the oldest placements while there are too many.
+func (g *graphics) trimPlacements() {
+	n := len(g.placements) - maxPlacements
+	if n <= 0 {
+		return
+	}
+	// The placements are gone over in order, from the oldest.
+	g.removePlacements(func(*placement) bool { n--; return n >= 0 }, false)
 }
 
 // scrollPlacements moves the placements the way the lines from line y to the
@@ -589,12 +617,7 @@ func (e *Emulator) put(o *kitty.Options, im *kimage) error {
 	if i >= 0 {
 		g.placements[i] = p
 	} else {
-		if len(g.placements) >= maxPlacements {
-			oldest := g.placements[0]
-			g.removePlacements(func(q *placement) bool { return q == oldest }, false)
-		}
-		g.placements = append(g.placements, p)
-		im.refs++
+		g.addPlacement(p)
 	}
 
 	if o.DoNotMoveCursor {
@@ -605,17 +628,22 @@ func (e *Emulator) put(o *kitty.Options, im *kimage) error {
 		x, y = 0, y+1
 	}
 	if bottom := e.scr.scroll.Max.Y - 1; y > bottom {
-		// Scroll to get the end of the image to the bottom. The placements only
-		// move by the height of the screen, so move the rest by hand. Like
-		// kitty, leave the cursor below the region if the image ends there.
-		n := y - bottom
-		k := min(n, e.scr.scroll.Dy())
-		e.scr.ScrollUp(k)
-		e.scr.scrollPlacements(e.scr.scroll.Min.Y, k-n)
+		// Scroll to get the end of the image to the bottom. Like kitty, leave
+		// the cursor below the region if the image ends there.
+		e.scrollUp(y - bottom)
 		y = min(y, e.scr.Height()-1)
 	}
 	e.setCursor(x, y)
 	return nil
+}
+
+// scrollUp scrolls the screen up by n lines, which can be more than there are
+// in the scroll region. The placements only move by the height of the region
+// when it scrolls, so it moves the rest by hand.
+func (e *Emulator) scrollUp(n int) {
+	k := min(n, e.scr.scroll.Dy())
+	e.scr.ScrollUp(k)
+	e.scr.scrollPlacements(e.scr.scroll.Min.Y, k-n)
 }
 
 // cells returns a divided by b, rounded up, in cells.
