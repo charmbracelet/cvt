@@ -114,7 +114,7 @@ func TestMarks(t *testing.T) {
 		{"reverse index", 10, 3, 0, mark("A") + "a\x1bM", [2]int{}, PromptStart, []int{1}},
 
 		{"erase below", 10, 3, 0, mark("A") + "a\r\n" + mark("A") + "b\r\n" + mark("A") + "c\x1b[2;1H\x1b[J", [2]int{}, PromptStart, []int{0, 1}},
-		{"erase above", 10, 3, 0, mark("A") + "a\r\n" + mark("A") + "b\r\n" + mark("A") + "c\x1b[2;1H\x1b[1J", [2]int{}, PromptStart, []int{2}},
+		{"erase above", 10, 3, 0, mark("A") + "a\r\n" + mark("A") + "b\r\n" + mark("A") + "c\x1b[2;1H\x1b[1J", [2]int{}, PromptStart, []int{1, 2}},
 		{"erase screen goes with the lines", 10, 4, 0, mark("A") + "a\r\nb\r\n" + mark("A") + "c\x1b[2J", [2]int{}, PromptStart, []int{-3, -1}},
 		{"erase blank rows", 10, 4, 0, mark("A") + "\x1b[2J", [2]int{}, PromptStart, nil},
 		{"erase saved lines", 10, 2, 0, mark("A") + "1\r\n2\r\n3" + mark("A") + "\x1b[3J", [2]int{}, PromptStart, []int{1}},

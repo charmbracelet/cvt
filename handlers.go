@@ -696,15 +696,17 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 			e.scr.cutSixels(rect2)
 			e.scr.clearMarks(y+1, height)
 		case 1: // Erase screen above (including cursor)
-			rect := uv.Rect(0, 0, width, y+1)
-			e.scr.FillArea(e.scr.blankCell(), rect)
+			rect1 := uv.Rect(0, 0, width, y) // lines above the cursor
+			rect2 := uv.Rect(0, y, x+1, 1)   // start of line to cursor
+			e.scr.FillArea(e.scr.blankCell(), rect1)
+			e.scr.FillArea(e.scr.blankCell(), rect2)
 			// Like xterm, erasing to the bottom-right corner erases the screen,
 			// and the cursor line keeps its images otherwise.
-			if x < width-1 || y < height-1 {
-				rect.Max.Y = y
+			if x == width-1 && y == height-1 {
+				rect1 = e.scr.Bounds()
 			}
-			e.scr.cutSixels(rect)
-			e.scr.clearMarks(0, y+1)
+			e.scr.cutSixels(rect1)
+			e.scr.clearMarks(0, y)
 		case 2: // erase screen
 			// Save screen content to scrollback before clearing
 			e.scr.ClearWithScrollback()
