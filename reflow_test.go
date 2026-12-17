@@ -534,6 +534,7 @@ func TestReflowWrapFlag(t *testing.T) {
 		{name: "ECH at the line end", input: "abcdefg\x1b[1;5H\x1b[X", screen: []string{"abcd", "fg", ""}},
 		{name: "ED 0", input: "abcdefg\x1b[1;3H\x1b[J", screen: []string{"ab", "", ""}},
 		{name: "ED 1 from below", input: "abcdefg\x1b[2;3H\x1b[1J", screen: []string{"", "", ""}},
+		{name: "ED 1 keeps the end", input: "abcdefg\x1b[1;2H\x1b[1J", screen: []string{"  cdefg", "", ""}},
 		{name: "ED 2", input: "abcdefg\x1b[2J\x1b[Hxy\x1b[2;1Hzw", scrollback: []string{"abcdefg"}, screen: []string{"xy", "zw", ""}},
 		{name: "insert line moves it", input: "abcdefg\x1b[1;1H\x1b[L", screen: []string{"", "abcdefg", ""}},
 		{name: "insert line blanks", input: "abcdefg\x1b[2;1H\x1b[L", screen: []string{"abcde", "fg", ""}},
