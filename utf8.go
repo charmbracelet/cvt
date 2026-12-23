@@ -267,8 +267,10 @@ func (e *Emulator) handleGrapheme(content string, width int) {
 		}
 	}
 
-	if cell.Width == 1 && len(content) == 1 {
-		e.lastChar, _ = utf8.DecodeRuneInString(content)
+	if r, sz := utf8.DecodeRuneInString(cell.Content); sz > 0 && sz == len(cell.Content) && cell.Width > 0 {
+		e.lastChar = r
+	} else {
+		e.lastChar = 0
 	}
 
 	// A wide character that doesn't fit in the rest of the line wraps to

@@ -142,3 +142,34 @@ func TestWideCharacterWithoutAutowrap(t *testing.T) {
 		t.Errorf("cell 2: got %v, want %q", cell, "世")
 	}
 }
+
+// REP (CSI Pn b) repeats the preceding graphic character, including multi-byte
+// UTF-8 runes such as box-drawing characters and wide runes, and clears the
+// remembered character after multi-rune clusters so stale ASCII is not repeated.
+func TestREPMultibyteUTF8(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input string
+		row   int
+		want  string
+	}{
+		{"box drawing after ASCII", "models)\r\n─\x1b[5b", 1, "──────"},
+		{"wide CJK after ASCII", "abc\r\n世\x1b[2b", 1, "世世世"},
+		{"DEC special graphics", "\x1b(0q\x1b[4b\x1b(B", 0, "─────"},
+		{"combining cluster does not repeat stale ASCII", "x\r\ne\u0301\x1b[3b", 1, "e\u0301"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			term := newTestTerminal(t, 20, 2)
+			term.WriteString(tc.input)
+			var got strings.Builder
+			for x := range 20 {
+				if cell := term.CellAt(x, tc.row); cell != nil && cell.Width > 0 {
+					got.WriteString(cell.Content)
+				}
+			}
+			if s := strings.TrimRight(got.String(), " "); s != tc.want {
+				t.Errorf("row %d: got %q, want %q", tc.row, s, tc.want)
+			}
+		})
+	}
+}
