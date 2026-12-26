@@ -482,6 +482,8 @@ func (s *Screen) FillArea(c *uv.Cell, area uv.Rectangle) {
 	area = area.Intersect(s.buf.Bounds())
 	if !s.reference && area.Min.X <= 0 && area.Max.X >= s.buf.Width() && (c == nil || c.Width <= 1) {
 		s.fillLines(c, area)
+	} else if !s.reference && area.Max.X >= s.buf.Width() && (c == nil || isPlainEmpty(c)) {
+		s.eraseRight(area)
 	} else {
 		s.buf.FillArea(c, area)
 		for y := max(area.Min.Y, 0); y < min(area.Max.Y, s.buf.Height()); y++ {
@@ -494,6 +496,18 @@ func (s *Screen) FillArea(c *uv.Cell, area uv.Rectangle) {
 		}
 	}
 	s.touchArea(area)
+}
+
+// eraseRight blanks lines from a column to their end, leaving alone the cells
+// that hold nothing already.
+func (s *Screen) eraseRight(area uv.Rectangle) {
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		s.wrapped[y] = s.wrapped[y].marks()
+		if x := area.Min.X; x < s.used[y] {
+			s.buf.FillArea(nil, uv.Rect(x, y, s.used[y]-x, 1))
+			s.used[y] = x
+		}
+	}
 }
 
 // copyArea copies the cells of the src area to the position dst, where the
