@@ -74,3 +74,22 @@ func BenchmarkDraw(b *testing.B) {
 		e.Draw(buf, buf.Bounds())
 	}
 }
+
+// BenchmarkEraseLine redraws a screen of short lines, each erased to its end,
+// as a program does that draws over its last frame.
+func BenchmarkEraseLine(b *testing.B) {
+	var frame bytes.Buffer
+	frame.WriteString("\x1b[H")
+	for row := range 50 {
+		fmt.Fprintf(&frame, "%2d ok\x1b[K", row)
+		if row < 49 {
+			frame.WriteString("\r\n")
+		}
+	}
+
+	e := NewEmulator(200, 50)
+	b.ReportAllocs()
+	for b.Loop() {
+		_, _ = e.Write(frame.Bytes())
+	}
+}
