@@ -74,3 +74,23 @@ func BenchmarkDraw(b *testing.B) {
 		e.Draw(buf, buf.Bounds())
 	}
 }
+
+// BenchmarkRepaint draws a 200x50 screen in which every word has a 24-bit
+// color of its own, as an editor or an agent with a theme does.
+func BenchmarkRepaint(b *testing.B) {
+	var frame bytes.Buffer
+	frame.WriteString("\x1b[H")
+	for row := range 50 {
+		fmt.Fprintf(&frame, "\x1b[%d;1H", row+1)
+		for word := range 25 {
+			c := (row + word) % 12
+			fmt.Fprintf(&frame, "\x1b[38;2;%d;%d;%dmword%2d \x1b[39m", 90+c*13, 200-c*11, 120+c*7, word)
+		}
+	}
+
+	e := NewEmulator(200, 50)
+	b.ReportAllocs()
+	for b.Loop() {
+		_, _ = e.Write(frame.Bytes())
+	}
+}

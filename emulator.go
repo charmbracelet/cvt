@@ -25,6 +25,8 @@ type Emulator struct {
 	// The terminal's indexed 256 colors, and the ones programs set with OSC 4,
 	// which win until OSC 104 or a reset.
 	colors, oscColors [256]color.Color
+	// rgb holds the 24-bit colors programs used last.
+	rgb [64]color.Color
 
 	// Both main and alt screens and a pointer to the currently active screen.
 	scrs [2]Screen
@@ -72,6 +74,9 @@ type Emulator struct {
 
 	// The ANSI parser to use.
 	parser *ansi.Parser
+	// params is scratch space for the parameters of a sequence that goes
+	// around the parser.
+	params [parser.MaxParamsSize]ansi.Param
 	cb     Callbacks
 
 	// The terminal's icon name and title.
@@ -452,6 +457,12 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 				// Partial and invalid ones are left to the parser.
 				if r, n := utf8.DecodeRune(p[i:]); n > 1 {
 					e.handlePrint(r)
+					i += n
+					continue
+				}
+			} else if b == ansi.ESC {
+				// And a plain CSI sequence that p holds whole.
+				if n := e.writeCsi(p[i:]); n > 0 {
 					i += n
 					continue
 				}
