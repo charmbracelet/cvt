@@ -38,6 +38,9 @@ type handlers struct {
 	ccHandlers  [256][]CcHandler
 	dcsHandlers map[int][]DcsHandler
 	csiHandlers map[int][]CsiHandler
+	// csiFinals is csiHandlers for the sequences of a final byte alone, which
+	// are most of them.
+	csiFinals   [128][]CsiHandler
 	oscHandlers map[int][]OscHandler
 	escHandler  map[int][]EscHandler
 	apcHandlers []ApcHandler
@@ -59,6 +62,9 @@ func (h *handlers) RegisterCsiHandler(cmd int, handler CsiHandler) {
 		h.csiHandlers = make(map[int][]CsiHandler)
 	}
 	h.csiHandlers[cmd] = append(h.csiHandlers[cmd], handler)
+	if cmd >= 0 && cmd < len(h.csiFinals) {
+		h.csiFinals[cmd] = h.csiHandlers[cmd]
+	}
 }
 
 // RegisterOscHandler registers an OSC escape sequence handler.
@@ -129,13 +135,17 @@ func (h *handlers) handleDcs(cmd ansi.Cmd, params ansi.Params, data []byte) bool
 // handleCsi handles a CSI escape sequence.
 // It returns true if the sequence was handled.
 func (h *handlers) handleCsi(cmd ansi.Cmd, params ansi.Params) bool {
+	var handlers []CsiHandler
+	if int(cmd) < len(h.csiFinals) {
+		handlers = h.csiFinals[cmd]
+	} else {
+		handlers = h.csiHandlers[int(cmd)]
+	}
 	// Reverse iterate over the handlers so that the last registered handler
 	// is the first to be called.
-	if handlers, ok := h.csiHandlers[int(cmd)]; ok {
-		for i := len(handlers) - 1; i >= 0; i-- {
-			if handlers[i](params) {
-				return true
-			}
+	for i := len(handlers) - 1; i >= 0; i-- {
+		if handlers[i](params) {
+			return true
 		}
 	}
 	return false
@@ -1155,7 +1165,7 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		}
 
 		height := e.Height()
-		bottom, _ := e.parser.Param(1, height)
+		bottom, _, _ := params.Param(1, height)
 		if bottom < 1 || bottom > height {
 			// Like xterm, a margin below the screen is the bottom of the
 			// screen. Lines past it don't exist to scroll.
